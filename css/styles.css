@@ -12,6 +12,15 @@
   --line-strong: #3f3f49;
   --accent: #f4f4f5;
   --accent-ink: #0b0b0d;
+  /* Theme-aware status colours. The old hard-coded green/red failed WCAG 4.5:1
+     on some surfaces (green 4.08:1 on light cards; red 3.17:1 on dark cards).
+     Dark theme needs a lighter red; light theme needs a darker green (below).
+     Dark ratios: --ok 5.49/5.29/5.83:1, --bad 6.69/6.45/7.11:1 on
+     --card/--card2/--bg. */
+  --ok: #2ea043;
+  --bad: #f87171;
+  /* Amber marker for "due" and "late" states; also clears AA on dark cards. */
+  --warn: #fbbf24;
   --radius: 12px;
   --nav-h: 60px;
 }
@@ -31,6 +40,11 @@ html[data-theme="light"] {
   --line-strong: #c8c8cd;
   --accent: #101012;
   --accent-ink: #ffffff;
+  /* Light ratios: --ok 7.13/6.66/6.83:1, --bad 5.84/5.46/5.60:1 on
+     --card/--card2/--bg — all clear WCAG AA's 4.5:1 text floor. */
+  --ok: #166534;
+  --bad: #c1272d;
+  --warn: #92400e;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
@@ -70,9 +84,9 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
   flex: none;
 }
 .nav-back:hover { color: var(--text); border-color: var(--line-strong); }
-.brand { display: flex; align-items: center; gap: 9px; font-size: 18px; flex: 1; cursor: pointer; letter-spacing: -0.01em; }
-.brand-icon { color: var(--text); display: grid; }
-.brand-name { font-weight: 400; }
+.brand { display: flex; align-items: center; gap: 9px; font-size: 18px; flex: 1; min-width: 0; letter-spacing: -0.01em; }
+.brand-icon { color: var(--text); display: grid; flex: none; }
+.brand-name { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brand-name b { font-weight: 700; }
 .icon-btn {
   width: 44px; height: 44px; border-radius: 11px; border: 1px solid var(--line);
@@ -297,7 +311,7 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
    44px targets everywhere; on narrow screens the spacer becomes a hard line
    break so the three share one row of equal thirds, and the header height no
    longer depends on how long the category name happens to be. */
-.quiz-meta-row button.pill { min-height: 44px; }
+.quiz-meta-row button.pill { min-height: 44px; white-space: nowrap; }
 @media (max-width: 560px) {
   .quiz-meta-row .flex-spacer { flex: 1 0 100%; height: 0; }
   .quiz-meta-row button.pill { flex: 1 1 calc(33.333% - 6px); justify-content: center; }
@@ -516,7 +530,7 @@ kbd {
 .mastery-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin-bottom: 13px; cursor: pointer; }
 .mastery-row:last-child { margin-bottom: 0; }
 .mastery-row::after { content: "›"; color: var(--muted); font-size: 15px; grid-row: 1 / 3; align-self: center; }
-.mastery-row:focus-visible { outline: 2px solid var(--line-strong); outline-offset: 3px; }
+.mastery-row:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .m-name { font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; }
 .m-val { font-size: 12.5px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 .m-val small { color: var(--muted); font-weight: 500; }
@@ -533,6 +547,44 @@ kbd {
 .history-list small { color: var(--muted); grid-column: 1 / -1; font-size: 11.5px; }
 .sim-trend { font-size: 13px; color: var(--muted); margin: 0 0 6px; }
 .sim-trend::before { content: "🏁 "; }
+
+/* Study activity: a compact local-day answer-history graph. Bar heights are
+   derived from real counts only; the sr-only table carries exact values. */
+.activity-chart {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  gap: 3px; margin: 12px 0 6px;
+}
+.activity-day { height: 84px; display: flex; align-items: flex-end; }
+.activity-track { width: 100%; height: 84px; display: flex; align-items: flex-end; }
+.activity-bar {
+  width: 100%; min-height: 2px; border-radius: 3px 3px 1px 1px;
+  background: var(--line-strong);
+}
+.activity-day.has-answers .activity-bar { background: var(--accent); }
+.activity-day.is-today .activity-bar { box-shadow: 0 0 0 1px var(--text); }
+.activity-axis {
+  display: flex; justify-content: space-between; gap: 10px;
+  font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+
+/* Mock score trend: one bar per comparable official simulation. Pass/fail and
+   exact values are carried in text, tooltip and the sr-only table — never by
+   colour alone. */
+.mock-chart {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  gap: 6px; margin: 12px 0 6px; min-height: 96px;
+}
+.mock-point { height: 96px; display: flex; align-items: flex-end; }
+.mock-track {
+  width: 100%; height: 96px; display: flex; align-items: flex-end;
+  border-bottom: 1px solid var(--line);
+}
+.mock-bar {
+  width: 100%; min-height: 4px; border-radius: 3px 3px 1px 1px;
+  background: var(--line-strong);
+}
+.mock-point.pass .mock-bar { background: var(--accent); }
+.mock-point.is-latest .mock-bar { box-shadow: 0 0 0 1px var(--text); }
 .settings-card { display: grid; gap: 4px; }
 .setting-row {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -571,7 +623,7 @@ kbd {
 .danger-zone .btn { color: var(--muted); font-size: 13px; padding: 10px 14px; min-height: 40px; }
 .danger-zone .btn:hover { color: var(--text); border-color: var(--line-strong); }
 .danger-zone .btn.danger { border-color: var(--line-strong); }
-.danger-zone .btn.danger:hover { border-color: #c1272d; color: #c1272d; }
+.danger-zone .btn.danger:hover { border-color: var(--bad); color: var(--bad); }
 .danger-zone .data-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- guide accordions ---------- */
@@ -585,6 +637,8 @@ kbd {
   justify-content: space-between; gap: 10px; color: var(--text);
 }
 .acc summary::-webkit-details-marker { display: none; }
+/* The card clips overflow, so an outside focus ring would vanish entirely. */
+.acc summary:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
 .acc summary::after {
   content: ""; width: 7px; height: 7px; flex-shrink: 0;
   border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted);
@@ -651,8 +705,11 @@ kbd {
   position: absolute; inset: 0; display: none; place-items: center;
   background: color-mix(in srgb, var(--card) 88%, transparent);
   backdrop-filter: blur(3px); text-align: center; padding: 20px;
+  /* Verdict copy can be taller than the scene on a narrow phone: keep the
+     Continue button reachable by scrolling the overlay, not the page. */
+  overflow-y: auto;
 }
-.hz-overlay.show { display: grid; }
+.hz-overlay.show { display: grid; align-content: safe center; }
 .ov-inner { max-width: 34ch; }
 .ov-inner h2 { font-size: 20px; margin: 8px 0 6px; letter-spacing: -0.02em; }
 .ov-inner p { font-size: 13.5px; color: var(--muted); margin-bottom: 6px; }
@@ -665,7 +722,7 @@ kbd {
 .ov-btns { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
 .hz-flash {
   position: absolute; inset: 0; pointer-events: none;
-  box-shadow: inset 0 0 0 3px #c1272d; animation: pulse 0.8s infinite;
+  box-shadow: inset 0 0 0 3px var(--bad); animation: pulse 0.8s infinite;
 }
 .hz-actions { display: flex; gap: 8px; margin: 12px 0 4px; }
 .hz-slow { flex: 1; padding: 15px; font-size: 15px; letter-spacing: 0.06em; min-height: 48px; }
@@ -698,10 +755,21 @@ kbd {
   background: color-mix(in srgb, var(--bg) 72%, transparent);
   backdrop-filter: blur(14px);
   display: grid; place-items: center; padding: 18px;
+  /* A tall step on a short/landscape viewport must be scrollable — the card
+     is fixed, so body scrolling would never reach Skip or Next. */
+  overflow-y: auto; align-content: safe center;
+  /* One definite inline track, exactly the padded content box. An auto track
+     grows to the card's max-content width, and a percentage width would then
+     resolve against that grown track instead of the viewport. */
+  grid-template-columns: minmax(0, 1fr);
   animation: fadeIn 0.3s;
 }
 .ob-card {
-  width: min(94vw, 420px); background: var(--card); border: 1px solid var(--line-strong);
+  /* Sized against the track (the padded content box), not the viewport: a vw
+     width ignored this layer's 18px padding, so on a 390px phone the card
+     overflowed the content box and the fixed layer gained ~14px of sideways
+     scroll (measured: clientWidth 375, scrollWidth 389). */
+  width: min(100%, 420px); background: var(--card); border: 1px solid var(--line-strong);
   border-radius: 18px; padding: 26px 24px 20px; position: relative;
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
   animation: obIn 0.45s cubic-bezier(.22, 1, .36, 1);
@@ -728,10 +796,11 @@ kbd {
 .ob-row b { font-size: 13.5px; display: block; }
 .ob-row small { color: var(--muted); font-size: 12px; line-height: 1.45; display: block; }
 .ob-choice {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px;
   font-size: 14px;
 }
+.ob-choice select { min-width: 0; max-width: 100%; flex: 1 1 140px; }
 .ob-seg { display: flex; gap: 6px; }
 .ob-seg button {
   border: 1px solid var(--line); background: transparent; color: var(--muted);
@@ -814,8 +883,8 @@ kbd {
 }
 .outcome-row { display:flex; justify-content:space-between; gap:10px; padding:7px 2px; border-bottom:1px solid var(--line); font-size:13px; }
 .outcome-row:last-of-type { border-bottom:0; }
-.outcome-row .res-pass { color:#1a9134; font-weight:700; }
-.outcome-row .res-fail { color:#c1272d; font-weight:700; }
+.outcome-row .res-pass { color:var(--ok); font-weight:700; }
+.outcome-row .res-fail { color:var(--bad); font-weight:700; }
 .outcome-meta { display:block; font-size:11px; color:var(--muted); margin-top:2px; }
 
 /* question diversity: ascii road-layout scenes + sign combinations */
@@ -855,18 +924,33 @@ kbd {
 .chip {
   border: 1px solid var(--line-strong); background: none; color: var(--muted);
   border-radius: 999px; padding: 5px 11px; font-size: 12px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 44px; min-width: 44px;
 }
 .chip[aria-pressed="true"] { color: var(--bg); background: var(--text); border-color: var(--text); }
 .pl-block { padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .pl-label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 7px; letter-spacing: .04em; text-transform: uppercase; }
 .pl-comp { margin-bottom: 10px; }
 .pl-comp-name { font-weight: 700; font-size: 12.5px; margin-bottom: 4px; }
-.pl-skill-row { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; }
+.pl-skill-row { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; flex-wrap: wrap; gap: 6px 10px; }
 .pl-skill-name { font-size: 13px; color: var(--text); }
-.seg3 { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
-.seg3 button { width: 34px; height: 28px; background: none; border: 0; color: var(--muted); font-size: 13px; cursor: pointer; }
+/* These 3/5-way rating controls were 34x28, below the app's 44px minimum tap
+   target (nav-back, icon-btn, quiz/flashcard pills). overflow:hidden used to
+   clip their focus rings; round the end buttons instead so nothing is clipped
+   and the grouped control keeps its coherent pill shape. */
+.seg3 { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; }
+.seg3 button {
+  min-width: 44px; min-height: 44px; padding: 0; border-radius: 0;
+  display: grid; place-items: center;
+  background: none; border: 0; color: var(--muted); font-size: 13px; cursor: pointer;
+}
+.seg3 button:first-child { border-radius: 7px 0 0 7px; }
+.seg3 button:last-child { border-radius: 0 7px 7px 0; }
 .seg3 button + button { border-left: 1px solid var(--line); }
 .seg3 button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.seg3 button:focus-visible { outline-offset: -2px; }
+/* A full-width textarea next to its label was flex-shrunk on a phone. */
+.pl-notes-row { flex-direction: column; align-items: stretch; gap: 6px; }
 .pl-notes-row textarea { width: 100%; font: inherit; font-size: 13px; padding: 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: transparent; color: var(--text); resize: vertical; }
 #practicalForm .btn.primary { width: calc(100% - 28px); margin: 12px 14px 14px; }
 .pl-session { padding: 9px 2px; border-bottom: 1px solid var(--line); list-style: none; }
@@ -883,8 +967,13 @@ kbd {
 .rp-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 5px; }
 .rp-list li { font-size: 13.5px; line-height: 1.45; display: flex; gap: 8px; align-items: baseline; }
 .rp-glyph { width: 16px; text-align: center; flex-shrink: 0; }
-.rp-strong .rp-glyph, .rp-strong b { color: #1a9134; }
-.rp-risk .rp-glyph, .rp-risk b { color: #c1272d; }
+.rp-drill { margin-left: auto; min-height: 32px; padding: 4px 10px; font-size: 12px; }
+#flagReviewNote { margin: 0 0 10px; }
+.rp-criteria { margin-top: 10px; font-size: 13px; }
+.rp-criteria summary { cursor: pointer; color: var(--muted); }
+.rp-criteria ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; line-height: 1.45; }
+.rp-strong .rp-glyph, .rp-strong b { color: var(--ok); }
+.rp-risk .rp-glyph, .rp-risk b { color: var(--bad); }
 /* .rp-rec and .rp-start were the duplicated recommendation row and its second Start button. The Today Plan card owns the single next action now, so both styles went with the markup they served. */
 @media (min-width: 721px) { .readiness-panel { max-width: 640px; } }
 
@@ -915,12 +1004,12 @@ kbd {
 .cm-label { font-size: 14px; font-weight: 800; letter-spacing: -.01em; }
 .cm-sub { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
 .cm-chip { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line-strong); white-space: nowrap; }
-.cm-strong { border-color: #1a9134; color: #1a9134; }
+.cm-strong { border-color: var(--ok); color: var(--ok); }
 .cm-secure { border-color: var(--line-strong); color: var(--text); }
 .cm-learning, .cm-seen { color: var(--muted); }
 .cm-unseen { color: var(--muted); opacity: .8; }
 .cm-needs-review { border-color: var(--text); }
-.cm-misconception { border-color: #c1272d; color: #c1272d; }
+.cm-misconception { border-color: var(--bad); color: var(--bad); }
 .cm-details { margin-top: 8px; }
 .cm-details summary { cursor: pointer; font-size: 11.5px; color: var(--muted); }
 .cm-facts { margin: 8px 0; padding-left: 18px; }
@@ -967,6 +1056,7 @@ kbd {
 .resume-box:focus-within { border-color: var(--accent, var(--line-strong)); }
 .resume-text { font-size: 13.5px; line-height: 1.5; }
 .resume-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.tab-stale-box { border-color: var(--bad, var(--line-strong)); }
 .commute-controls { display: grid; gap: 10px; }
 .commute-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .commute-list { display: grid; gap: 8px; margin-top: 12px; }
@@ -982,3 +1072,32 @@ kbd {
 .report-row select, .report-row textarea { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 13px; padding: 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: transparent; color: var(--text); }
 .report-row textarea { resize: vertical; }
 .report-actions { display: flex; gap: 8px; margin-top: 8px; }
+
+/* ---------- Printable weak-spots sheet ---------- */
+/* Screen: the sheet is never shown. Print: it is the only thing on the page. */
+.print-sheet { display: none; }
+@page { size: A4 portrait; margin: 12mm; }
+@media print {
+  html, body { background: #fff !important; color: #000 !important; }
+  body > *:not(#weakPrintSheet) { display: none !important; }
+  #weakPrintSheet {
+    display: block !important;
+    font: 9pt/1.3 Arial, Helvetica, sans-serif;
+    color: #000;
+    break-inside: avoid;
+  }
+  #weakPrintSheet h1 { font-size: 15pt; margin: 0 0 3mm; }
+  #weakPrintSheet h2 {
+    font-size: 10pt; margin: 4mm 0 1.5mm; text-transform: uppercase;
+    border-bottom: 1px solid #999; padding-bottom: 1mm;
+  }
+  .wps-meta { margin: 0 0 3mm; color: #444; }
+  .wps-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 1mm 6mm; }
+  .wps-facts li, .print-sheet ul li { list-style: none; margin: 0 0 1mm; }
+  .wps-facts b, .print-sheet li b { display: inline-block; min-width: 34mm; font-weight: 700; }
+  .wps-facts span, .print-sheet li span { color: #333; }
+  .wps-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; margin-top: 2mm; }
+  .print-sheet ul { margin: 0; padding: 0; }
+  .wps-next { margin: 4mm 0 2mm; font-weight: 700; }
+  .wps-footer { margin: 3mm 0 0; padding-top: 2mm; border-top: 1px solid #999; font-size: 8pt; color: #444; }
+}

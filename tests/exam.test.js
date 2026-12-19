@@ -47,6 +47,27 @@ describe("exam timing", () => {
     expect(Core.timeLimitSecs(10)).toBe(600);
     expect(Core.timeLimitSecs(46)).toBe(2760);
   });
+
+  it("records elapsed time against the sitting's own published limit", () => {
+    // GB car theory: 50 questions in 57 minutes, not the generic 50 minutes.
+    expect(Core.elapsedExamSecs(57 * 60, 57 * 60)).toBe(0);
+    expect(Core.elapsedExamSecs(57 * 60, 57 * 60 - 90)).toBe(90);
+    expect(Core.elapsedExamSecs(57 * 60, 0)).toBe(3420);
+  });
+
+  it("never records a negative or over-long duration", () => {
+    expect(Core.elapsedExamSecs(600, 900)).toBe(0);
+    expect(Core.elapsedExamSecs(600, -5)).toBe(600);
+    expect(Core.elapsedExamSecs(undefined, 100)).toBe(0);
+  });
+
+  it("counts a sitting against the wall clock, not interval callbacks", () => {
+    const end = 1_000_000;
+    expect(Core.examTimeLeftSecs(end, end - 90_000)).toBe(90);
+    expect(Core.examTimeLeftSecs(end, end - 90_400)).toBe(91); // ceil, never early
+    expect(Core.examTimeLeftSecs(end, end + 5_000)).toBe(0);
+    expect(Core.examTimeLeftSecs(undefined, 100)).toBe(0);
+  });
 });
 
 describe("exam blueprint", () => {
@@ -69,6 +90,36 @@ describe("exam assembly", () => {
     const qs = Core.assembleExam({ bank, n: 30, qstats: {}, rand: () => 0.42 });
     expect(qs.length).toBe(30);
     expect(new Set(qs.map((q) => q.id)).size).toBe(30);
+  });
+
+  it("fills exactly n when a small bank is mostly case-study questions", () => {
+    // Regression: all cased questions left the strata pools but n was reduced
+    // only by the reserved cluster's size, so a 16-question bank assembled with
+    // n=16 / caseStudySeats=3 came back with only 13 items.
+    const STEM = "A shared scenario stem long enough to satisfy the case study schema rules.";
+    const small = [];
+    for (let i = 0; i < 10; i++) {
+      small.push({ id: `p${i}`, cat: i % 2 ? "signs" : "row", q: `P${i}?`, choices: ["a", "b", "c", "d"], a: 0, why: "Because." });
+    }
+    for (const story of ["alpha", "beta"]) {
+      ["signs", "row", "laws"].forEach((cat, i) => small.push({
+        id: `${story}${i}`, cat, q: `C ${story} ${i}?`, choices: ["a", "b", "c", "d"], a: 0, why: "Because.",
+        caseId: `t-case-${story}`, caseStem: STEM,
+      }));
+    }
+    expect(small.length).toBe(16);
+    const qs = Core.assembleExam({
+      bank: small, n: 16, samplingMode: "representative", rand: mulberry(7), caseStudySeats: 3,
+    });
+    expect(qs.length).toBe(16);
+    expect(new Set(qs.map((q) => q.id)).size).toBe(16);
+    // The reserved cluster is still kept whole and adjacent.
+    const ids = qs.map((q) => q.id);
+    const wholeBlocks = ["alpha", "beta"]
+      .map((s) => [0, 1, 2].map((i) => ids.indexOf(`${s}${i}`)))
+      .filter((idx) => idx.every((i) => i >= 0))
+      .map((idx) => [...idx].sort((a, b) => a - b));
+    expect(wholeBlocks.some((sorted) => sorted[2] - sorted[0] === 2)).toBe(true);
   });
 
   it("honours the topic blueprint approximately (no runaway skew)", () => {

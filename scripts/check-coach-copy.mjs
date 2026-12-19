@@ -28,11 +28,13 @@ if (/200 concept/.test(fresh.noticed)) {
   // good: it still reports the real gap
 } else { problems.push("fresh copy dropped the untested-concept count"); fail++; }
 
-/* 2. STARTED learner: coverage > 0. The claim is legitimate, so keep it. */
+/* 2. STARTED learner: the coach names the real gap it is acting on. The
+ * "performing well" framing lives in the home UI and is guarded by
+ * check-product.mjs; the engine's own copy reports the untested count. */
 const started = Explain.explainRecommendation(rec(), { coverage: 0.34, untestedConcepts: 130, bankSize: bank.length, scopeLabel: "current" });
 console.log("STARTED learner->", JSON.stringify(started.noticed));
-if (!/performing well/.test(started.noticed)) {
-  problems.push("a learner who has answered questions lost the legitimate 'performing well' copy");
+if (!/130 concept/.test(started.noticed)) {
+  problems.push("started learner copy dropped the untested-concept count");
   fail++;
 }
 

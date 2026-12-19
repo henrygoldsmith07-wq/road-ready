@@ -33,10 +33,11 @@ vi.mock("../api/_lib/db.js", () => ({
   upsertGoogleUser: db.upsertGoogleUser,
 }));
 
-const { issueSession, SESSION_COOKIE, readSessionPayload } = await import("../api/_lib/session.js");
+const { issueSession, SESSION_COOKIE, readSessionPayload, encodeFlowValue } = await import("../api/_lib/session.js");
 const { default: syncHandler } = await import("../api/sync.js");
 const { default: accountHandler } = await import("../api/account.js");
 const { default: signoutHandler } = await import("../api/auth/signout.js");
+const { default: sessionHandler } = await import("../api/auth/session.js");
 const { default: googleHandler } = await import("../api/auth/google.js");
 const { default: callbackHandler } = await import("../api/auth/callback.js");
 const { callerKey, hit, resetLimiter } = await import("../api/_lib/ratelimit.js");
@@ -119,6 +120,18 @@ describe("session revocation", () => {
     await signoutHandler(req("POST", "/api/auth/signout"), response);
     expect(response.statusCode).toBe(200);
     expect(db.revokeSessions).toHaveBeenCalledWith("user-1");
+  });
+
+  it("does not clear the cookie or revoke for a cross-origin sign-out", async () => {
+    // Browsers honour Set-Cookie on cross-origin responses. Clearing the cookie
+    // on the 403 branch would let any site force-logout a victim.
+    const response = res();
+    await signoutHandler(req("POST", "/api/auth/signout", null, {
+      origin: "https://evil.example",
+    }), response);
+    expect(response.statusCode).toBe(403);
+    expect(response.headers["set-cookie"]).toBeUndefined();
+    expect(db.revokeSessions).not.toHaveBeenCalled();
   });
 
   it("still signs out locally when the database cannot revoke", async () => {
@@ -321,6 +334,79 @@ describe("rate limiting", () => {
     }
     expect(sawRateLimit).toBe(true);
   });
+
+  it("refuses a burst of snapshot deletions with 429", async () => {
+    let sawRateLimit = false;
+    for (let i = 0; i < 25; i++) {
+      const response = res();
+      await syncHandler(req("DELETE", "/api/sync"), response);
+      if (response.statusCode === 429) { sawRateLimit = true; break; }
+    }
+    expect(sawRateLimit).toBe(true);
+  });
+
+  it("refuses a burst of sync reads without any further database lookup", async () => {
+    let sawRateLimit = false;
+    for (let i = 0; i < 70; i++) {
+      const response = res();
+      await syncHandler(req("GET", "/api/sync"), response);
+      if (response.statusCode === 429) {
+        sawRateLimit = true;
+        expect(json(response).error).toMatch(/Too many requests/);
+        expect(Number(response.headers["retry-after"])).toBeGreaterThan(0);
+        break;
+      }
+    }
+    expect(sawRateLimit).toBe(true);
+    // Only the READ_LIMIT (60) allowed reads resolve the user; the 429 did not.
+    expect(db.findUserById).toHaveBeenCalledTimes(60);
+    const callsAtLimit = db.findUserById.mock.calls.length;
+    for (let i = 0; i < 3; i++) {
+      const response = res();
+      await syncHandler(req("GET", "/api/sync"), response);
+      expect(response.statusCode).toBe(429);
+    }
+    expect(db.findUserById).toHaveBeenCalledTimes(callsAtLimit);
+  });
+
+  it("refuses a burst of session lookups with a well-formed 429", async () => {
+    let sawRateLimit = false;
+    for (let i = 0; i < 70; i++) {
+      const response = res();
+      await sessionHandler(req("GET", "/api/auth/session"), response);
+      if (response.statusCode === 429) {
+        sawRateLimit = true;
+        // A limited poll is still the normal, signed-out answer the UI expects.
+        expect(json(response)).toMatchObject({ available: expect.any(Boolean), user: null });
+        expect(Number(response.headers["retry-after"])).toBeGreaterThan(0);
+        break;
+      }
+    }
+    expect(sawRateLimit).toBe(true);
+    // The limited polls never reached findUserById.
+    expect(db.findUserById).toHaveBeenCalledTimes(60);
+  });
+
+  it("refuses a burst of sign-outs without further revocations, but still clears the cookie", async () => {
+    // clearAllMocks() resets call history but not implementations; an earlier
+    // test left revokeSessions rejecting. Reset it so only the limit is tested.
+    db.revokeSessions.mockResolvedValue(undefined);
+    let sawRateLimit = false;
+    for (let i = 0; i < 30; i++) {
+      const response = res();
+      await signoutHandler(req("POST", "/api/auth/signout"), response);
+      if (response.statusCode === 429) {
+        sawRateLimit = true;
+        // A real user can always sign out client-side, even when limited.
+        expect(String(response.headers["set-cookie"])).toMatch(/roadready_session=;/);
+        expect(Number(response.headers["retry-after"])).toBeGreaterThan(0);
+        break;
+      }
+    }
+    expect(sawRateLimit).toBe(true);
+    // Only the SIGN_OUT_LIMIT (20) allowed posts wrote to the database.
+    expect(db.revokeSessions).toHaveBeenCalledTimes(20);
+  });
 });
 
 describe("google sign-in route", () => {
@@ -379,7 +465,7 @@ describe("google callback route", () => {
   });
 
   it("does not complete a flow whose state does not match", async () => {
-    const flow = Buffer.from(JSON.stringify({ state: "real", verifier: "v", nonce: "n" })).toString("base64url");
+    const flow = encodeFlowValue({ state: "real", verifier: "v", nonce: "n" });
     const response = res();
     await callbackHandler(req("GET", "/api/auth/callback?state=attacker&code=x", null, {
       cookie: `roadready_oauth_flow=${flow}`,

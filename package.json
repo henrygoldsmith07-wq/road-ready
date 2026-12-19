@@ -1,6 +1,6 @@
 {
   "name": "road-ready",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Offline-first jurisdiction-aware driving-theory study PWA (vanilla JS, no build step)",
   "type": "commonjs",
@@ -22,6 +22,7 @@
     "content:coverage:write": "node scripts/content-coverage.mjs --write",
     "content:coverage:check": "node scripts/content-coverage.mjs --check",
     "check:concepts": "node scripts/check-concepts.mjs",
+    "check:coach-copy": "node scripts/check-coach-copy.mjs",
     "check:privacy": "node scripts/check-privacy.mjs",
     "check:product": "node scripts/check-product.mjs",
     "lint": "eslint .",
@@ -30,7 +31,7 @@
     "sw:version": "node scripts/update-sw.mjs",
     "audit": "npm audit --omit=dev --audit-level=high",
     "hygiene": "node scripts/check-hygiene.mjs",
-    "verify": "npm run lint && npm run typecheck && npm run sw:version -- --check && npm test && npm run content:coverage:check && npm run check:concepts && npm run check:privacy && npm run check:product"
+    "verify": "npm run lint && npm run typecheck && npm run sw:version -- --check && npm test && npm run content:coverage:check && npm run check:concepts && npm run check:coach-copy && npm run check:privacy && npm run check:product"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",

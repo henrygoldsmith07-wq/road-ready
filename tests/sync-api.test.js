@@ -34,6 +34,8 @@ vi.mock("../api/_lib/session.js", () => ({
   readSessionPayload: session.readSessionPayload,
   readCookies: session.readCookies,
   clearSessionCookie: session.clearSessionCookie,
+  // config.js imports the shared production predicate from session.js now.
+  isProduction: () => false,
 }));
 
 // The rate limiter is real but must not make these tests order-dependent.
@@ -204,5 +206,28 @@ describe("account deletion API", () => {
 
     expect(res.statusCode).toBe(403);
     expect(db.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("returns 503 for a malformed AUTH_URL instead of an unhandled error", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const previous = process.env.AUTH_URL;
+    process.env.AUTH_URL = "not a url at all";
+    try {
+      const req = request("DELETE", null);
+      req.url = "/api/account";
+      const res = response();
+
+      await accountHandler(req, res);
+
+      // isCrossOriginRequest can throw AccountsNotConfigured (a broken AUTH_URL)
+      // rather than return a verdict. That must reach the 503 branch, not escape
+      // the handler as an unhandled 500.
+      expect(res.statusCode).toBe(503);
+      expect(jsonBody(res).error).toMatch(/not configured/i);
+      expect(db.deleteUser).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) delete process.env.AUTH_URL; else process.env.AUTH_URL = previous;
+      logged.mockRestore();
+    }
   });
 });

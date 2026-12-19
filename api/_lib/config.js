@@ -2,6 +2,8 @@
 // configured account stack is worse than no account UI: it sends the user into
 // an OAuth flow that can only fail later.
 
+import { isProduction } from './session.js';
+
 export class AccountsNotConfigured extends Error {
   constructor(missing = []) {
     super(`Accounts are not fully configured. Missing: ${missing.join(', ')}`);
@@ -16,7 +18,7 @@ function present(name) {
 
 export function accountConfiguration() {
   const required = ['DATABASE_URL', 'AUTH_SECRET', 'AUTH_GOOGLE_ID', 'AUTH_GOOGLE_SECRET'];
-  if (process.env.NODE_ENV === 'production') required.push('AUTH_URL');
+  if (isProduction()) required.push('AUTH_URL');
   const missing = required.filter((name) => !present(name));
   return { configured: missing.length === 0, missing };
 }
@@ -49,13 +51,13 @@ export function authOrigin(req) {
       throw new AccountsNotConfigured(['a valid AUTH_URL']);
     }
     if (!['http:', 'https:'].includes(parsed.protocol)) throw new AccountsNotConfigured(['valid AUTH_URL']);
-    if (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:') {
+    if (isProduction() && parsed.protocol !== 'https:') {
       throw new AccountsNotConfigured(['HTTPS AUTH_URL']);
     }
     return parsed.origin;
   }
 
-  if (process.env.NODE_ENV === 'production') throw new AccountsNotConfigured(['AUTH_URL']);
+  if (isProduction()) throw new AccountsNotConfigured(['AUTH_URL']);
   const proto = req.headers['x-forwarded-proto'] || 'http';
   const host = req.headers['x-forwarded-host'] || req.headers.host;
   if (!host || !['http', 'https'].includes(proto)) throw new AccountsNotConfigured(['valid local request origin']);
@@ -76,7 +78,7 @@ export function isCrossOriginRequest(req) {
     return true;
   }
   const configured = process.env.AUTH_URL && process.env.AUTH_URL.trim();
-  if (configured || process.env.NODE_ENV === 'production') {
+  if (configured || isProduction()) {
     // authOrigin may throw AccountsNotConfigured. That is deliberately NOT
     // caught here: a broken AUTH_URL is a deployment problem, and the route
     // reports it as "not configured" instead of a 403 that reads like CSRF.

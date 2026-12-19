@@ -8,6 +8,27 @@ async function freshApp(page) {
   await expect(page.locator("#app")).toBeVisible();  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
 }
 
+/* Deterministic first-run gate. Sampling `isVisible()` once can race the first
+   paint and leave the modal covering the app. Wait until the layer settles into
+   one of two stable states — hidden (returning learner) or its Skip button
+   visible (first run) — then dismiss it if it is present. */
+async function dismissOnboarding(page) {
+  // data-app-ready is set after the app has committed the first-run state
+  // (showOnboarding()/the hidden branch run just before it), so this rules out
+  // the transient pre-paint `hidden` state a raw isVisible() can sample.
+  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
+  const onboarding = page.locator("#onboarding");
+  const skip = page.locator("#obSkip");
+  await Promise.race([
+    onboarding.waitFor({ state: "hidden" }),
+    skip.waitFor({ state: "visible" }),
+  ]);
+  if (await onboarding.isVisible()) {
+    await skip.click();
+    await onboarding.waitFor({ state: "hidden" });
+  }
+}
+
 test.describe("onboarding", () => {
   test("first run shows onboarding, skip lands on home", async ({ page }) => {
     await freshApp(page);
@@ -68,12 +89,29 @@ test.describe("onboarding", () => {
     await expect(page.locator("#obHazardDesc")).toContainText(/Bonus training beyond the written exam/);
     expect(errors).toEqual([]);
   });
+
+  test("no sideways scroll inside the layer on a narrow phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await freshApp(page);
+    await expect(page.locator("#onboarding")).toBeVisible();
+    // The card sizes against the padded content box, not the viewport, so the
+    // fixed layer never gains a horizontal scrollbar. Regression: a vw width
+    // ignored the layer's 18px padding and left ~14px of scrollable overflow.
+    for (let step = 0; step < 4; step++) {
+      const m = await page.evaluate(() => {
+        const ob = document.getElementById("onboarding");
+        return { client: ob.clientWidth, scroll: ob.scrollWidth };
+      });
+      expect(m.scroll).toBeLessThanOrEqual(m.client);
+      if (step < 3) await page.click("#obNext");
+    }
+  });
 });
 
 test.describe("quick-start baseline", () => {
   test("fresh learners get a starting check that seeds the plan", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await expect(page.locator("#planTitle")).toContainText("starting level");
     await page.click("#btnPlanAction");
     await expect(page.locator("#view-quiz")).toHaveClass(/active/);
@@ -87,7 +125,7 @@ test.describe("quick-start baseline", () => {
 test.describe("practice flow", () => {
   test("empty sets are visibly unavailable and the daily set does not claim a test date it lacks", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="practice"]').click();
 
     const today = page.locator("#setupList .setup-row", { hasText: "Today's Set" });
@@ -103,7 +141,7 @@ test.describe("practice flow", () => {
 
   test("question actions sit on one row of thumb-sized targets", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator("#topicBrowser").evaluate((d) => { d.open = true; });
     await page.locator("#topicGrid .topic-card").first().click();
     await expect(page.locator("#view-quiz")).toHaveClass(/active/);
@@ -123,7 +161,7 @@ test.describe("practice flow", () => {
 
   test("answer a question, see feedback, finish session", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
 
     // start a topic practice from the home topic grid (first card)
     await page.locator("#topicBrowser").evaluate((d) => { d.open = true; });
@@ -149,7 +187,7 @@ test.describe("practice flow", () => {
 
   test("the chosen wrong answer is marked even when the tap does not focus it", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator("#topicBrowser").evaluate((d) => { d.open = true; });
     await page.locator("#topicGrid .topic-card").first().click();
     await expect(page.locator(".choice")).toHaveCount(4);
@@ -175,7 +213,7 @@ test.describe("practice flow", () => {
 
   test("ending early counts the promised set, not the repair questions appended to it", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator("#topicBrowser").evaluate((d) => { d.open = true; });
     await page.locator("#topicGrid .topic-card").first().click();
     await expect(page.locator("#view-quiz")).toHaveClass(/active/);
@@ -208,7 +246,7 @@ test.describe("practice flow", () => {
 
   test("report a question issue, review it, withdraw it", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator("#topicBrowser").evaluate((d) => { d.open = true; });
     await page.locator("#topicGrid .topic-card").first().click();
     await expect(page.locator("#view-quiz")).toHaveClass(/active/);
@@ -237,9 +275,53 @@ test.describe("practice flow", () => {
     await expect(page.locator("#reportedIssues")).toHaveCount(0);
   });
 
+  test("keyboard shortcuts never hijack typing in the report note or a focused source link", async ({ page }) => {
+    await freshApp(page);
+    await dismissOnboarding(page);
+    await page.locator("#topicBrowser").evaluate((d) => { d.open = true; });
+    await page.locator("#topicGrid .topic-card").first().click();
+    await expect(page.locator("#view-quiz")).toHaveClass(/active/);
+    await expect(page.locator(".choice")).toHaveCount(4);
+
+    // Typing shortcut letters/digits in the report textarea must stay in the
+    // textarea: 'r'/'f' must not reopen/toggle the report controls and '1'
+    // must not answer the question behind the open pane.
+    const counterBefore = (await page.locator("#qCounter").textContent()).trim();
+    await page.click("#btnReport");
+    await expect(page.locator("#reportPane")).toBeVisible();
+    await page.locator("#repNote").focus();
+    await expect.poll(() => page.evaluate(() => document.activeElement.id)).toBe("repNote");
+    await page.keyboard.type("r f 1");
+    await expect(page.locator("#repNote")).toHaveValue("r f 1");
+    await expect(page.locator("#reportPane")).toBeVisible();
+    expect((await page.locator("#qCounter").textContent()).trim()).toBe(counterBefore);
+
+    // Close the pane via its button (Escape is a quiz shortcut and is ignored
+    // while a field owns focus), then answer so the citation link appears.
+    await page.click("#btnReportCancel");
+    await expect(page.locator("#reportPane")).toBeHidden();
+    await page.keyboard.press("1");
+    await expect(page.locator("#feedback")).toBeVisible();
+    await expect(page.locator("#fbSource")).toBeVisible();
+
+    // Enter on the focused citation link belongs to the link, not the quiz's
+    // "next question" shortcut. A composite-source citation is an href-less
+    // <a> that the browser will not focus, so give it a real href first: focus
+    // must genuinely land on the link for the guard's "focused link owns Enter"
+    // branch to be under test. Close any tab it opens to stay on this page.
+    page.on("popup", (p) => p.close());
+    await page.evaluate(() => document.getElementById("fbSource").setAttribute("href", "about:blank"));
+    await page.locator("#fbSource").focus();
+    await expect.poll(() => page.evaluate(() => document.activeElement.id)).toBe("fbSource");
+    const counterAnswered = (await page.locator("#qCounter").textContent()).trim();
+    await page.keyboard.press("Enter");
+    expect((await page.locator("#qCounter").textContent()).trim()).toBe(counterAnswered);
+    await expect(page.locator("#feedback")).toBeVisible();
+  });
+
   test("XP accrues and persists across reloads", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator("#topicBrowser").evaluate((d) => { d.open = true; });
     await page.locator("#topicGrid .topic-card").first().click();
     await expect(page.locator("#view-quiz")).toHaveClass(/active/);
@@ -257,7 +339,7 @@ test.describe("practice flow", () => {
 test.describe("mock exam", () => {
   test("quick check runs timed, submits, shows results", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="exam"]').click();
     await page.locator('.setup-row:has-text("Quick Check")').click();
 
@@ -268,10 +350,17 @@ test.describe("mock exam", () => {
     // legitimately observe it a few seconds in. Assert the limit, not one tick.
     await expect(page.locator("#qTimer")).toHaveText(/^\s*9:\d{2}\s*$/);
 
-    // answer all 10 by mashing "1" — auto-advance in exam mode
-    for (let i = 0; i < 12 && !(await page.locator("#view-results").evaluate((el) => el.classList.contains("active"))); i++) {
+    // answer all 10 by mashing "1" — auto-advance in exam mode. Pace each key
+    // on the observable state, not a fixed sleep: answering either bumps the
+    // counter (next question) or lands on results (final question).
+    for (let i = 0; i < 12; i++) {
+      if (await page.locator("#view-results").evaluate((el) => el.classList.contains("active"))) break;
+      const before = await page.locator("#qCounter").innerText();
       await page.keyboard.press("1");
-      await page.waitForTimeout(600); // auto-advance delay is 420ms
+      await expect.poll(async () => {
+        if (await page.locator("#view-results").evaluate((el) => el.classList.contains("active"))) return "results";
+        return await page.locator("#qCounter").innerText();
+      }, { timeout: 15000 }).not.toBe(before);
     }
     await expect(page.locator("#view-results")).toHaveClass(/active/);
     await expect(page.locator("#resultScore")).toContainText("%");
@@ -281,7 +370,7 @@ test.describe("mock exam", () => {
 test.describe("flashcards & settings", () => {
   test("flashcard flip + know-it tracking", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="flashcards"]').click();
     const counter = await page.locator("#fcCounter").textContent();
     expect(counter).toMatch(/1 \/ \d+/);
@@ -306,13 +395,13 @@ test.describe("flashcards & settings", () => {
 
   test("state pack exposes official sources in guide and dedicated practice", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="stats"]').click();
     await page.locator("#btnOpenSettings").click();
     await page.locator("#selStatePack").selectOption("CA");
-    await page.waitForTimeout(150);
-    const pack = await page.evaluate(() => JSON.parse(localStorage.getItem("roadready.v1")).settings.statePack);
-    expect(pack).toBe("CA");
+    // Wait for the persisted setting the guide/practice views read from, rather
+    // than a fixed settle delay.
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("roadready.v1")).settings.statePack)).toBe("CA");
 
     await page.locator('#bottomNav button[data-nav="guide"]').click();
     const guideSource = page.locator("#stateFacts .state-source");
@@ -332,7 +421,7 @@ test.describe("flashcards & settings", () => {
 
   test("GB pack uses native theory-test and Highway Code wording", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
 
     await page.locator('#bottomNav button[data-nav="stats"]').click();
     await page.locator("#btnOpenSettings").click();
@@ -353,7 +442,7 @@ test.describe("flashcards & settings", () => {
 
   test("test date builds a persistent daily plan", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator("#btnPlanDate").click();
     await expect(page.locator("#view-settings")).toHaveClass(/active/);
     const future = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
@@ -368,7 +457,7 @@ test.describe("flashcards & settings", () => {
 
   test("progress keeps research collapsed and settings on a separate screen", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="stats"]').click();
     await expect(page.locator("details.advanced-research")).not.toHaveAttribute("open", "");
     await expect(page.locator("#view-settings")).not.toHaveClass(/active/);
@@ -381,7 +470,7 @@ test.describe("flashcards & settings", () => {
 
   test("export produces a downloadable backup file", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="stats"]').click();
     await page.locator("#btnOpenSettings").click();
     const [download] = await Promise.all([
@@ -400,12 +489,14 @@ test.describe("flashcards & settings", () => {
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e.message)));
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     // seed one answered question so the summary has measured values
     await page.locator("#topicBrowser").evaluate((d) => { d.open = true; });
     await page.locator("#topicGrid .topic-card").first().click();
     await page.keyboard.press("1");
-    await page.waitForTimeout(150);
+    // Wait until the answer is persisted: the share summary and the exported
+    // backup below read this value, so a fixed sleep could race the write.
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("roadready.v1")).answered || 0)).toBeGreaterThan(0);
     await page.locator('#bottomNav button[data-nav="stats"]').click();
     await expect(page.locator("#btnShareProgress")).toBeVisible();
     // capture instead of touching the real clipboard: permissions vary by
@@ -427,12 +518,14 @@ test.describe("flashcards & settings", () => {
 
   test("import restores a backup round-trip", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     // seed progress
     await page.locator("#topicBrowser").evaluate((d) => { d.open = true; });
     await page.locator("#topicGrid .topic-card").first().click();
     await page.keyboard.press("1");
-    await page.waitForTimeout(150);
+    // Wait until the answer is persisted: the share summary and the exported
+    // backup below read this value, so a fixed sleep could race the write.
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("roadready.v1")).answered || 0)).toBeGreaterThan(0);
     await page.locator('#bottomNav button[data-nav="stats"]').click();
     await page.locator("#btnOpenSettings").click();
 
@@ -442,7 +535,7 @@ test.describe("flashcards & settings", () => {
     // wipe, then import the backup
     await page.evaluate(() => localStorage.clear());
     await page.reload();
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="stats"]').click();
     await page.locator("#btnOpenSettings").click();
     page.once("dialog", (d) => d.accept());
@@ -452,7 +545,7 @@ test.describe("flashcards & settings", () => {
 
   test("imported text cannot become persistent markup", async ({ page }, testInfo) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="stats"]').click();
     await page.locator("#btnOpenSettings").click();
 
@@ -502,8 +595,12 @@ test.describe("PWA / offline", () => {
     // offline-navigation guarantee is covered by the Chromium projects.
     if (browserName === "webkit") return;
 
-    // give SW a beat to finish precaching, then go dark
-    await page.waitForTimeout(800);
+    // Poll the precache itself rather than guessing a duration: the reload is
+    // only safe offline once the SW has stored the lazy UK pack too.
+    await expect.poll(() => page.evaluate(async () => {
+      if (!window.caches) return false;
+      return !!(await window.caches.match("js/packs/uk.js"));
+    }), { timeout: 15000 }).toBe(true);
     await context.setOffline(true);
     await page.reload();
     await expect(page.locator("#app")).toBeVisible();    await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
@@ -515,15 +612,55 @@ test.describe("PWA / offline", () => {
 test.describe("official simulation", () => {
   test("generic users see the unlock hint instead of an official row", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="exam"]').click();
     await expect(page.locator("#setupList .setup-row", { hasText: "Official Simulation" })).toHaveCount(0);
     await expect(page.locator("#setupList .setting-note")).toContainText("Pick your state");
   });
 
+  test("an unmeetable official blueprint falls back to a clearly non-official practice preview", async ({ page }) => {
+    // Seed an insufficient official bank without touching production code: ask
+    // the DVSA blueprint for more questions than any bank can supply. The app
+    // must then offer — and run — a labelled practice preview, never an
+    // official sitting, when the learner taps the row.
+    await page.route("**/js/exam-blueprints.js", async (route) => {
+      const response = await route.fetch();
+      const body = await response.text();
+      await route.fulfill({
+        response,
+        body: `${body}\nglobalThis.RoadReadyBlueprints.EXAM_BLUEPRINTS.UK.questionCount = 9999;`,
+      });
+    });
+
+    await freshApp(page);
+    await dismissOnboarding(page);
+    await page.locator('#bottomNav button[data-nav="stats"]').click();
+    await page.locator("#btnOpenSettings").click();
+    await page.locator("#selStatePack").selectOption("UK");
+    await page.locator('#bottomNav button[data-nav="exam"]').click();
+
+    // With the blueprint unmeetable, the row is the practice preview, not the
+    // "50 questions / 43/50" official simulation. The GB bank loads lazily.
+    const preview = page.locator("#setupList .setup-row", { hasText: "practice preview" });
+    await expect(preview).toBeVisible({ timeout: 15000 });
+    await expect(preview).toContainText("not scored as an official test");
+    await preview.click();
+
+    await expect(page.locator("#toasts")).toContainText("Practice preview");
+    await expect(page.locator("#view-quiz")).toHaveClass(/active/);
+
+    // Observable proof the session is the non-official preview, not a real
+    // DVSA sitting: no exam timer, "End" (practice) rather than "Submit", and
+    // the practice-only Skip control. (No resume snapshot is written: the
+    // preview's full-bank queue exceeds the snapshot's 500-question cap.)
+    await expect(page.locator("#qTimer")).toBeHidden();
+    await expect(page.locator("#btnQuit")).toHaveText("End");
+    await expect(page.locator("#btnSkip")).toBeVisible();
+  });
+
   test("CA selection locks the sim to the real blueprint and grades at the end", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="stats"]').click();
     await page.locator("#btnOpenSettings").click();
     await page.locator("#selStatePack").selectOption("CA");
@@ -555,7 +692,7 @@ test.describe("official simulation", () => {
 
   test("GB selection unlocks a full 50-question DVSA-format simulation", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="stats"]').click();
     await page.locator("#btnOpenSettings").click();
     await page.locator("#selStatePack").selectOption("UK");
@@ -581,12 +718,17 @@ test.describe("official simulation", () => {
     // coin flip on slower runners. Assertions below are unchanged.
     test.slow();
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="stats"]').click();
     await page.locator("#btnOpenSettings").click();
     await page.locator("#selStatePack").selectOption("UK");
     await page.locator('#bottomNav button[data-nav="exam"]').click();
-    await page.locator("#setupList .setup-row", { hasText: "DVSA-format simulation" }).click();
+    // State-driven gate: the GB bank loads lazily, so the row can appear with
+    // the previous (generic) bank still active. Wait for the published count
+    // before starting — an early click diverts into a non-official preview.
+    const official = page.locator("#setupList .setup-row", { hasText: "DVSA-format simulation" });
+    await expect(official).toContainText("50 questions", { timeout: 15000 });
+    await official.click();
     await expect(page.locator("#view-quiz")).toHaveClass(/active/);
 
     // Walk the whole 50-question form (exam mode advances on answer), noting
@@ -625,7 +767,7 @@ test.describe("official simulation", () => {
 test.describe("prospective predictions", () => {
   test("freeze → reload → attach outcome keeps the snapshot immutable", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.locator("#obSkip").click();
+    await dismissOnboarding(page);
     await page.locator("#topicBrowser").evaluate((d) => { d.open = true; });
     await page.locator("#topicGrid .topic-card").first().click();
     await page.locator("#bottomNav button[data-nav='stats']").click();
@@ -637,7 +779,7 @@ test.describe("prospective predictions", () => {
     expect(frozen[0].readinessPct).toBeGreaterThanOrEqual(0);
 
     await page.reload();
-    if (await page.locator("#onboarding").isVisible()) await page.locator("#obSkip").click();
+    await dismissOnboarding(page);
     await page.locator("#bottomNav button[data-nav='stats']").click();
     await page.locator("details.advanced-research").locator("summary").click();
     await expect(page.locator("#outcomeList .res-pending")).toHaveText("PENDING");
@@ -655,7 +797,7 @@ test.describe("prospective predictions", () => {
 test.describe("practical drive log", () => {
   test("log a session → separate practical progress + one next skill → persist reload", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator("#qaPractical").click();
     await expect(page.locator("#view-practical")).toHaveClass(/active/);
     await expect(page.locator("#drPractical")).toHaveText("no sessions yet");
@@ -678,7 +820,7 @@ test.describe("practical drive log", () => {
     expect(log).toHaveLength(1);
     expect(log[0].skills.mirrors).toBe("good");
     await page.reload();
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator("#qaPractical").click();
     await expect(page.locator("#sessionList .pl-session")).toHaveCount(1);
 
@@ -692,7 +834,7 @@ test.describe("practical drive log", () => {
 test.describe("accessibility basics", () => {
   test("skip link exists and quiz feedback is announced", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await expect(page.locator(".skip-link")).toHaveCount(1);
     await page.locator("#topicBrowser").evaluate((d) => { d.open = true; });
     await page.locator("#topicGrid .topic-card").first().click();
@@ -704,7 +846,7 @@ test.describe("accessibility basics", () => {
 
   test("earned and locked achievements say so in text, not only colour", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.evaluate(() => {
       const key = "roadready.v1";
       const raw = JSON.parse(localStorage.getItem(key) || "{}");
@@ -712,7 +854,7 @@ test.describe("accessibility basics", () => {
       localStorage.setItem(key, JSON.stringify(raw));
     });
     await page.reload();
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="stats"]').click();
     const earned = page.locator("#achGrid .ach.got");
     await expect(earned).toHaveCount(1);
@@ -724,10 +866,14 @@ test.describe("accessibility basics", () => {
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
+    // Wait for each view to actually become active rather than sleeping: that
+    // is the state a render-time error would surface under. Practice and Exam
+    // share the setup view.
+    const viewFor = { practice: "setup", exam: "setup" };
     for (const nav of ["practice", "exam", "flashcards", "guide", "stats", "home"]) {
       await page.locator(`#bottomNav button[data-nav="${nav}"]`).click();
-      await page.waitForTimeout(120);
+      await expect(page.locator(`#view-${viewFor[nav] || nav}`)).toHaveClass(/active/);
     }
     expect(errors).toEqual([]);
   });

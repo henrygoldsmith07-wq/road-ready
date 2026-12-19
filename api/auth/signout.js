@@ -13,6 +13,13 @@
 import { clearSessionCookie, readCookies, readSessionPayload, SESSION_COOKIE } from '../_lib/session.js';
 import { AccountsNotConfigured, isCrossOriginRequest } from '../_lib/config.js';
 import { revokeSessions } from '../_lib/db.js';
+import { callerKey, hit } from '../_lib/ratelimit.js';
+
+// Revoking sessions is a real database UPDATE, so it is the write to bound here
+// (same budget as a sync write). Sign-out is rare for a real user; a burst is
+// abuse, not a slow client.
+const SIGN_OUT_LIMIT = 20;  // per window
+const LIMIT_WINDOW_MS = 60_000;
 
 function json(res, status, body) {
   res.statusCode = status;
@@ -43,8 +50,21 @@ export default async function handler(req, res) {
   }
 
   if (refused) {
-    clearSessionCookie(res);
+    // Do NOT clear the cookie here. Browsers honour Set-Cookie on a cross-origin
+    // response, so clearing on the 403 branch would let any site force-logout a
+    // victim. The cookie is only cleared on the accepted branch below.
     return json(res, 403, { error: 'Cross-origin request refused' });
+  }
+
+  // Rate-limit the database write before doing it. A limited request still
+  // clears the cookie — a real user must always be able to sign out locally —
+  // but skips the revokeSessions UPDATE entirely.
+  const key = callerKey(req, process.env.AUTH_SECRET);
+  const limit = hit(`${key}:signout`, SIGN_OUT_LIMIT, LIMIT_WINDOW_MS);
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+    clearSessionCookie(res);
+    return json(res, 429, { error: 'Too many requests' });
   }
 
   // Best effort: revoking the session must never block the sign-out itself.

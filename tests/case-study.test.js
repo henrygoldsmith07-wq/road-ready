@@ -297,16 +297,19 @@ describe("Weakness Centre case-story replay", () => {
     { id: "f1", cat: "row", q: "Filler question?", choices: ["a", "b"], a: 0, why: "Because filler." },
   ];
   it("surfaces a damaged story first with a whole-story replay action", () => {
-    const wc = Coach.weaknessCentre({ bank: storyBank(), qstats: { s2: { wrong: 1, attempts: 2 } }, misconceptions: {}, nowMs: Date.now(), snoozed: {} });
+    const wc = Coach.weaknessCentre({ bank: storyBank(), qstats: { s2: { wrong: 1, seen: 2 } }, misconceptions: {}, nowMs: Date.now(), snoozed: {} });
     expect(wc.sections[0].id).toBe("case-story");
     const p = wc.sections[0].problems[0];
     expect(p.category).toBe("case-story");
     expect(p.drillIds).toEqual(["s1", "s2", "s3"]);
     expect(p.actions).toContain("drill");
     expect(p.problem).toMatch(/1 of 3/);
+    // qstats records answers as `seen`, not `attempts` — the old key read 0.
+    expect(p.attempts).toBe(2);
+    expect(p.mistakes).toBe(1);
   });
   it("stays absent when no story member was missed", () => {
-    const wc = Coach.weaknessCentre({ bank: storyBank(), qstats: { s1: { wrong: 0, attempts: 1 } }, misconceptions: {}, nowMs: Date.now(), snoozed: {} });
+    const wc = Coach.weaknessCentre({ bank: storyBank(), qstats: { s1: { wrong: 0, seen: 1 } }, misconceptions: {}, nowMs: Date.now(), snoozed: {} });
     expect(wc.sections.map((s) => s.id)).not.toContain("case-story");
   });
 });

@@ -69,8 +69,8 @@
 
 .source-open {
   justify-self: start; display: inline-flex; align-items: center;
-  /* Keep the tap target at the app's 32px minimum even though the label
-     itself is small — these are the primary action on each card. */
+  /* Deliberately compact (32px) despite the app's 44px control minimum: this
+     link is the primary action on each card but sits inline with small copy. */
   min-height: 32px; padding: 4px 0;
   color: var(--text); font-size: 12px; font-weight: 700;
   text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px;

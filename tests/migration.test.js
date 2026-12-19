@@ -111,6 +111,57 @@ describe("state migration", () => {
     expect(m.state.streak.count).toBe(0);
   });
 
+  it("qstats correct/wrong can never exceed the recorded attempts", () => {
+    const m = Core.migrateState({
+      v: Core.SCHEMA_VERSION,
+      qstats: {
+        inflated: { seen: 1, correct: 100, wrong: 0 },
+        both: { seen: 5, correct: 3, wrong: 4 },
+        normal: { seen: 4, correct: 3, wrong: 1 },
+      },
+    });
+    // A lone sighting must not survive as 100 correct answers (100% accuracy
+    // from one look), and outcomes must fit inside the attempt count.
+    expect(m.state.qstats.inflated).toMatchObject({ seen: 1, correct: 1, wrong: 0 });
+    expect(m.state.qstats.both).toMatchObject({ seen: 5, correct: 3, wrong: 2 });
+    expect(m.state.qstats.normal).toMatchObject({ seen: 4, correct: 3, wrong: 1 });
+  });
+
+  it("caps the study/analytics collections like every sibling list", () => {
+    const s = Core.defaultState();
+    s.practical.log = Array.from({ length: Core.MAX_PRACTICAL_LOG + 20 }, (_, i) => ({
+      date: i, minutes: 10, conditions: [], roadTypes: [], skills: { "roundabout-entry-lane": "good" }, notes: "",
+    }));
+    s.study.retentionLog = Array.from({ length: Core.MAX_RETENTION_LOG + 20 }, (_, i) => ({ qid: `q${i}`, askedAt: i, right: true }));
+    s.outcomes = Array.from({ length: Core.MAX_OUTCOMES + 20 }, (_, i) => ({ date: i, progressPct: 50 }));
+    s.predictions = Array.from({ length: Core.MAX_PREDICTIONS + 20 }, (_, i) => ({ id: `p${i}` }));
+    const m = Core.migrateState(s).state;
+    expect(m.practical.log).toHaveLength(Core.MAX_PRACTICAL_LOG);
+    expect(m.study.retentionLog).toHaveLength(Core.MAX_RETENTION_LOG);
+    expect(m.outcomes).toHaveLength(Core.MAX_OUTCOMES);
+    expect(m.predictions).toHaveLength(Core.MAX_PREDICTIONS);
+    // The most recent entries are the ones kept.
+    expect(m.study.retentionLog.at(-1).qid).toBe(`q${Core.MAX_RETENTION_LOG + 19}`);
+    expect(m.predictions.at(-1).id).toBe(`p${Core.MAX_PREDICTIONS + 19}`);
+  });
+
+  it("ignores prototype-polluting keys in imported settings and reminders", () => {
+    const raw = JSON.parse('{"v":2,"settings":{"__proto__":{"polluted":"yes"},"constructor":{"x":1},"prototype":{"y":2},"theme":"light","reminder":{"__proto__":{"polluted":"yes"},"enabled":true,"time":"08:30"}}}');
+    const m = Core.migrateState(raw);
+    expect(Object.prototype.polluted).toBeUndefined();
+    expect(({}).polluted).toBeUndefined();
+    expect(Object.getPrototypeOf(m.state.settings)).toBe(Object.prototype);
+    expect(Object.getPrototypeOf(m.state.settings.reminder)).toBe(Object.prototype);
+    expect(m.state.settings.theme).toBe("light");
+    expect(m.state.settings.reminder.enabled).toBe(true);
+    expect(m.state.settings.reminder.time).toBe("08:30");
+
+    const r = Core.sanitizeReminder(JSON.parse('{"__proto__":{"polluted":"yes"},"enabled":true,"time":"07:45"}'));
+    expect(Object.prototype.polluted).toBeUndefined();
+    expect(Object.getPrototypeOf(r)).toBe(Object.prototype);
+    expect(r.time).toBe("07:45");
+  });
+
   it("JSON string input works (as stored in localStorage)", () => {
     const s = Core.defaultState();
     s.flagged.sg09 = true;

@@ -9,10 +9,31 @@ async function freshApp(page) {
   await expect(page.locator("#app")).toBeVisible();  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
 }
 
+/* Deterministic first-run gate. Sampling `isVisible()` once can race the first
+   paint and leave the modal covering the app. Wait until the layer settles into
+   one of two stable states — hidden (returning learner) or its Skip button
+   visible (first run) — then dismiss it if it is present. */
+async function dismissOnboarding(page) {
+  // data-app-ready is set after the app has committed the first-run state
+  // (showOnboarding()/the hidden branch run just before it), so this rules out
+  // the transient pre-paint `hidden` state a raw isVisible() can sample.
+  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
+  const onboarding = page.locator("#onboarding");
+  const skip = page.locator("#obSkip");
+  await Promise.race([
+    onboarding.waitFor({ state: "hidden" }),
+    skip.waitFor({ state: "visible" }),
+  ]);
+  if (await onboarding.isVisible()) {
+    await skip.click();
+    await onboarding.waitFor({ state: "hidden" });
+  }
+}
+
 test.describe("Concept Mastery Map", () => {
   test("mastery rows open the concept map with honest states", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="stats"]').click();
     const row = page.locator("#masteryList .mastery-row").first();
     await row.click();
@@ -27,7 +48,7 @@ test.describe("Concept Mastery Map", () => {
 
   test("concept map lists plain statements, not a vanity percentage", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="stats"]').click();
     await page.locator("#masteryList .mastery-row").first().click();
     await expect(page.locator("#cmStatements")).toBeVisible();
@@ -42,7 +63,7 @@ test.describe("Concept Mastery Map", () => {
 test.describe("Weakness Centre", () => {
   test("seeded mistakes group into solvable problems with actions", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.evaluate(() => {
       const raw = JSON.parse(localStorage.getItem("roadready.v1") || "{}");
       raw.v = 2;
@@ -60,7 +81,7 @@ test.describe("Weakness Centre", () => {
       localStorage.setItem("roadready.v1", JSON.stringify(raw));
     });
     await page.reload();
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator("#qaReview").click();
     await expect(page.locator("#view-review")).toHaveClass(/active/);
     await expect(page.locator("#reviewSummary")).toContainText(/weakness|resolved|recurring/i);
@@ -72,7 +93,7 @@ test.describe("Weakness Centre", () => {
 
   test("view rule reveals the verified explanation inline", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.evaluate(() => {
       const raw = JSON.parse(localStorage.getItem("roadready.v1") || "{}");
       raw.v = 2;
@@ -82,7 +103,7 @@ test.describe("Weakness Centre", () => {
       localStorage.setItem("roadready.v1", JSON.stringify(raw));
     });
     await page.reload();
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator("#qaReview").click();
     await expect(page.locator("#view-review")).toHaveClass(/active/);
     await page.locator(".rg-rule").first().click();
@@ -93,7 +114,7 @@ test.describe("Weakness Centre", () => {
 test.describe("session summaries", () => {
   test("a practice session ends with what it changed", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator("#topicBrowser").evaluate((d) => { d.open = true; });
     await page.locator("#topicGrid .topic-card").first().click();
     await expect(page.locator("#view-quiz")).toHaveClass(/active/);
@@ -120,7 +141,7 @@ test.describe("session summaries", () => {
 test.describe("test-soon plan composition", () => {
   test("a near test date shows plan components, not one bare activity", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.evaluate(() => {
       const raw = JSON.parse(localStorage.getItem("roadready.v1") || "{}");
       raw.v = 2;
@@ -130,7 +151,7 @@ test.describe("test-soon plan composition", () => {
       localStorage.setItem("roadready.v1", JSON.stringify(raw));
     });
     await page.reload();
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await expect(page.locator("#planTitle")).toContainText("Test in");
     const plan = await page.locator("#todayPlanCard").textContent();
     expect(plan).toMatch(/mixed questions|weak-concept drill|hazard/i);

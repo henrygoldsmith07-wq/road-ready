@@ -170,6 +170,38 @@ describe("producer/consumer vocabulary wiring", () => {
     expect(Core.interventionFor("fix-misconception", true)).toBe("misconception-escalation");
     expect(Core.interventionFor("fix-misconception", false)).toBe("misconception-repair");
   });
+
+  it("the hazard recommendation's intervention is preserved and measured", async () => {
+    // REGRESSION: evidence.js's local INTERVENTIONS omitted "hazard-training",
+    // so GB learners' hazard plan-display events were silently stripped of the
+    // tag and never appeared in the intervention breakdown — the exact
+    // vocabulary split core.js warns against.
+    const Core = (await import("../js/core.js")).default;
+    const key = Core.interventionFor("hazard-training", false);
+    expect(key).toBe("hazard-training");
+
+    let list = [];
+    for (let i = 0; i < 4; i++) {
+      list = Evidence.recordRecommendation(list, {
+        type: "hazard-training",
+        intervention: key,
+        kind: "plan-display",
+        jurisdiction: "GB",
+        followed: true,
+        before: { accuracy: 0.5 },
+        after: { accuracy: 0.7 },
+      }, NOW + i);
+    }
+
+    // The tag survives normalization...
+    expect(list[0].intervention).toBe("hazard-training");
+    // ...and the intervention breakdown reports it above the threshold.
+    const rep = Evidence.evaluate(list);
+    expect(rep.interventions["hazard-training"]).toBeDefined();
+    expect(rep.interventions["hazard-training"].insufficient).toBeUndefined();
+    expect(rep.interventions["hazard-training"].n).toBe(4);
+    expect(rep.interventions["hazard-training"].meanDelta).toBeCloseTo(0.2);
+  });
 });
 
 describe("completion is a real ratio of shown plans", () => {

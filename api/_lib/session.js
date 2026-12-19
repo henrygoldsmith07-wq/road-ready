@@ -18,18 +18,28 @@ import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 // VERCEL/VERCEL_ENV on every deployment, and a production deploy that forgot
 // NODE_ENV would otherwise ship a session cookie without `Secure` and without
 // the `__Host-` prefix — losing cookie-shadowing protection on a real account.
-const PRODUCTION = process.env.NODE_ENV === 'production'
-  || process.env.VERCEL_ENV === 'production'
-  || process.env.VERCEL === '1';
+// This is the one production predicate the whole account stack shares; config.js
+// imports isProduction() so its origin decisions cannot disagree with it.
+function currentProduction() {
+  return process.env.NODE_ENV === 'production'
+    || process.env.VERCEL_ENV === 'production'
+    || process.env.VERCEL === '1';
+}
+
+// Cookie attributes are fixed for the life of a deployment, so the cookie name
+// is decided once at module load — exactly as it is on a real Vercel deploy.
+const PRODUCTION = currentProduction();
 
 export const SESSION_COOKIE = PRODUCTION ? '__Host-roadready_session' : 'roadready_session';
 export const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 // Bump when the payload contract changes; readSession refuses older versions.
 export const SESSION_TOKEN_VERSION = 2;
 
-/** True when this deployment is serving production traffic. */
+/** True when this deployment is serving production traffic. Read at call time
+ * so configuration decisions made after module load see the same answer as the
+ * cookie attributes decided at start-up. */
 export function isProduction() {
-  return PRODUCTION;
+  return currentProduction();
 }
 
 /** HTTPS-only cookies outside local development. */
@@ -178,15 +188,29 @@ export function readCookies(req) {
 /**
  * The OAuth flow cookie carries JSON (state, PKCE verifier, nonce). Cookie
  * values must be RFC 6265 cookie-octets, so the payload is base64url-encoded
- * before being written and decoded explicitly when read back.
+ * before being written and decoded explicitly when read back. It is also
+ * HMAC-signed with the same key as session tokens: the cookie is the only place
+ * the OAuth state/verifier/nonce live, so a client-injected value must not be
+ * able to supply them. The format mirrors a session token — `payload.sig`.
  */
 export function encodeFlowValue(value) {
-  return Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
+  const encoded = b64url(JSON.stringify(value));
+  return `${encoded}.${b64url(sign(encoded))}`;
 }
 
-/** Inverse of encodeFlowValue. Throws on anything it cannot decode. */
+/** Inverse of encodeFlowValue. Verifies the signature before decoding; throws
+ * on anything it cannot verify or decode. */
 export function decodeFlowValue(raw) {
-  const json = Buffer.from(String(raw), 'base64url').toString('utf8');
+  if (typeof raw !== 'string') throw new Error('Malformed OAuth flow cookie');
+  const dot = raw.lastIndexOf('.');
+  if (dot < 1) throw new Error('Malformed OAuth flow cookie');
+  const encoded = raw.slice(0, dot);
+  const provided = Buffer.from(raw.slice(dot + 1), 'base64url');
+  const expected = sign(encoded);
+  if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+    throw new Error('OAuth flow cookie signature mismatch');
+  }
+  const json = Buffer.from(encoded, 'base64url').toString('utf8');
   const parsed = JSON.parse(json);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Malformed OAuth flow cookie');

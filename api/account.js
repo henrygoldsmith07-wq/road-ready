@@ -24,9 +24,12 @@ export default async function handler(req, res) {
     res.setHeader('Allow', 'DELETE');
     return json(res, 405, { error: 'Method not allowed' });
   }
-  if (isCrossOriginRequest(req)) return json(res, 403, { error: 'Cross-origin request refused' });
-
   try {
+    // Inside the try: the guard can throw AccountsNotConfigured (a malformed
+    // AUTH_URL) rather than return a verdict, and that must reach the 503
+    // branch below instead of escaping as an unhandled 500.
+    if (isCrossOriginRequest(req)) return json(res, 403, { error: 'Cross-origin request refused' });
+
     const session = readSessionPayload(readCookies(req)[SESSION_COOKIE]);
     if (!session) return json(res, 401, { error: 'Not signed in' });
     const user = await findUserById(session.uid);

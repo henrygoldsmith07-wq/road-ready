@@ -49,7 +49,7 @@
   }
 
   function sanitizeReminder(raw) {
-    const r = Object.assign(defaultReminder(), plainObject(raw));
+    const r = Object.assign(defaultReminder(), safeMergeObject(raw));
     return {
       enabled: bool(r.enabled),
       time: validReminderTime(r.time) ? r.time : "19:00",
@@ -124,6 +124,19 @@
   const strEnum = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback);
   const plainObject = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
   const clone = (o) => JSON.parse(JSON.stringify(o));
+  // JSON.parse can produce an OWN "__proto__" key. Object.assign(default, raw)
+  // would feed it to the prototype setter and replace the result's prototype,
+  // so merges copy only safe own keys into a fresh object.
+  const UNSAFE_MERGE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+  function safeMergeObject(raw) {
+    const src = plainObject(raw);
+    const out = {};
+    for (const k of Object.keys(src)) {
+      if (UNSAFE_MERGE_KEYS.has(k)) continue;
+      out[k] = src[k];
+    }
+    return out;
+  }
 
   /* ---------------- migration / versioning ---------------- */
   // Legacy v1 payloads had no version marker and stored todayDate/todayCount.
@@ -134,13 +147,20 @@
       s.daily = plainObject(s.daily);
       // keep any stored statePack as-is; sanitizeState validates it against
       // the caller-supplied pack ids (a v1 payload may already name a pack)
-      s.settings = Object.assign(defaultSettings(), plainObject(s.settings));
+      s.settings = Object.assign(defaultSettings(), safeMergeObject(s.settings));
       return s;
     },
   };
 
   /** Days of retrieval history kept per question (bounded save-file size). */
   const MAX_RETRIEVAL_DAYS = 12;
+  /* Bounds for the study/analytics collections so a corrupt or hostile save
+     cannot grow without limit. Every sibling list in sanitizeState is capped;
+     these four were the outliers. */
+  const MAX_PRACTICAL_LOG = 200;
+  const MAX_RETENTION_LOG = 200;
+  const MAX_OUTCOMES = 100;
+  const MAX_PREDICTIONS = 100;
 
   /** @param {any} s @param {{packIds?: string[]}} [opts] */
   function sanitizeState(s, opts) {
@@ -153,6 +173,11 @@
       st.seen = num(st.seen, 0, 0, 1e9);
       st.correct = num(st.correct, 0, 0, 1e9);
       st.wrong = num(st.wrong, 0, 0, 1e9);
+      // Every correct/wrong answer must be one of the `seen` attempts. Without
+      // this, a corrupt import like {seen:1, correct:100} survives clamping and
+      // reads as perfect mastery from a single sighting.
+      if (st.correct > st.seen) st.correct = st.seen;
+      if (st.wrong > st.seen - st.correct) st.wrong = Math.max(0, st.seen - st.correct);
       st.lastSeen = num(st.lastSeen, 0, 0, 8.64e15) || undefined;
       st.lastWrong = num(st.lastWrong, 0, 0, 8.64e15) || undefined;
       st.fastWrong = num(st.fastWrong, 0, 0, 1e9);
@@ -373,6 +398,7 @@
         }))
         // a log entry with no rated skills and no duration carries nothing — drop it
         .filter((x) => x.minutes > 0 || Object.keys(x.skills).length > 0)
+        .slice(-MAX_PRACTICAL_LOG)
       : [];
     s.practical = practical;
     const study = plainObject(s.study);
@@ -387,7 +413,7 @@
           qid: o.qid.slice(0, 24),
           askedAt: num(o.askedAt, Date.now(), 0, 8.64e15),
           right: bool(o.right),
-        })) : [];
+        })).slice(-MAX_RETENTION_LOG) : [];
     s.study = study;
     s.outcomes = Array.isArray(s.outcomes)
       ? s.outcomes.filter((o) => o && typeof o === "object" && !Array.isArray(o)).map((o) => ({
@@ -402,7 +428,7 @@
           jurisdiction: typeof o.jurisdiction === "string" ? o.jurisdiction.slice(0, 8) : undefined,
           readinessEngineVersion: typeof o.readinessEngineVersion === "string" ? o.readinessEngineVersion.slice(0, 48) : undefined,
           result: o.result === "pass" ? "pass" : o.result === "fail" ? "fail" : "unknown",
-        })) : [];
+        })).slice(-MAX_OUTCOMES) : [];
     s.predictions = Array.isArray(s.predictions)
       ? s.predictions.filter((p) => p && typeof p === "object" && !Array.isArray(p)).map((p) => ({
           id: typeof p.id === "string" ? p.id.slice(0, 32) : "",
@@ -430,8 +456,8 @@
             officialTestDate: validIsoDate(p.outcome.officialTestDate) ? p.outcome.officialTestDate : null,
             recordedAt: num(p.outcome.recordedAt, Date.now(), 0, 8.64e15),
           } : null,
-        })) : [];
-    s.settings = Object.assign(defaultSettings(), plainObject(s.settings));
+        })).slice(-MAX_PREDICTIONS) : [];
+    s.settings = Object.assign(defaultSettings(), safeMergeObject(s.settings));
     s.settings.passMark = num(s.settings.passMark, 0.8, 0.5, 1);
     s.settings.examLen = num(s.settings.examLen, 20, 5, 100);
     s.settings.feedback = bool(s.settings.feedback);
@@ -532,6 +558,76 @@
     out[dayIso] = (out[dayIso] || 0) + (n || 1);
     return out;
   };
+
+  /**
+   * Activity history for the Progress chart. Uses only the answer counts the
+   * app already records in `state.daily`, in LOCAL calendar days — the same
+   * clock as streaks and the daily goal — so the chart cannot claim activity
+   * that never happened. Malformed counts become zero and out-of-window data
+   * is ignored rather than guessed at. DOM-free so it is unit-testable.
+   * @returns {{days:Array<{date:string,count:number}>, total:number,
+   *            activeDays:number, best:{date:string,count:number}|null,
+   *            max:number, windowDays:number}}
+   */
+  function studyActivity(daily, todayIso, opts) {
+    const requested = Math.round(num((opts || {}).days, 28, 7, 35));
+    const windowDays = requested;
+    const today = validIsoDate(todayIso) ? todayIso : localDay(Date.now());
+    const src = plainObject(daily);
+    const days = [];
+    for (let back = windowDays - 1; back >= 0; back--) {
+      // localDayBefore uses a one-day fallback for zero, so today is taken
+      // directly rather than asking for "zero days before".
+      const date = back === 0 ? today : localDayBefore(today, back);
+      days.push({ date, count: Math.floor(num(src[date], 0, 0, 1e6)) });
+    }
+    const total = days.reduce((sum, d) => sum + d.count, 0);
+    const activeDays = days.filter((d) => d.count > 0).length;
+    let best = null;
+    for (const d of days) {
+      if (d.count > 0 && (!best || d.count > best.count)) best = { date: d.date, count: d.count };
+    }
+    const max = days.reduce((m, d) => Math.max(m, d.count), 0);
+    return { days, total, activeDays, best, max, windowDays };
+  }
+
+  /**
+   * Mock score trend for Progress. Only completed official-format simulations
+   * are comparable: each used the jurisdiction's real question count, time and
+   * pass bar. Quick checks, weak-topic exams, diagnostics and test-day sittings
+   * have different question sets, bars or section scores, so they are counted
+   * as excluded instead of being silently mixed into the line. Malformed rows
+   * are skipped, never guessed at. DOM-free and unit-tested.
+   * @returns {{points:Array<{date:number,label:string,pct:number,correct:number,total:number,pass:boolean}>,
+   *            count:number, shown:number, excluded:number, limit:number,
+   *            latest:object|null, best:object|null, passes:number,
+   *            deltaPct:number|null}}
+   */
+  function mockTrend(exams, opts) {
+    const limit = Math.round(num((opts || {}).limit, 12, 2, 24));
+    const all = Array.isArray(exams) ? exams : [];
+    const comparable = (e) => !!e && e.official === true && e.tag !== "test-day";
+    const rows = all.filter(comparable).map((e) => ({
+      date: Math.floor(num(e.date, 0, 0, 9e15)),
+      label: typeof e.label === "string" && e.label.trim() ? e.label : "Official simulation",
+      pct: Math.round(num(e.pct, 0, 0, 1) * 100),
+      correct: Math.floor(num(e.correct, 0, 0, 1e6)),
+      total: Math.floor(num(e.total, 0, 0, 1e6)),
+      pass: e.pass === true,
+    })).filter((r) => r.total > 0 && r.date > 0).sort((a, b) => a.date - b.date);
+    const points = rows.slice(-limit);
+    let best = null;
+    for (const r of rows) if (!best || r.pct > best.pct) best = r;
+    const latest = rows.length ? rows[rows.length - 1] : null;
+    const first = points.length ? points[0] : null;
+    const last = points.length ? points[points.length - 1] : null;
+    return {
+      points, count: rows.length, shown: points.length,
+      excluded: all.length - rows.length, limit,
+      latest, best, passes: rows.filter((r) => r.pass).length,
+      deltaPct: first && last ? last.pct - first.pct : null,
+    };
+  }
 
   /** Build a practical daily study plan around a learner's test date. */
   function studyPlan(questions, qstats, exams, daily, testDateIso, todayIso, dailyGoal) {
@@ -814,7 +910,10 @@
    */
   function noteRetrieval(stat, right, nowMs) {
     if (!stat || right !== true) return stat;
-    const day = isoDay(nowMs == null ? Date.now() : nowMs);
+    // Use the same LOCAL calendar as streaks/daily counts. A UTC day boundary
+    // would merge a 23:30 answer with the next day's 00:30 answer in any
+    // negative-offset timezone, making multi-day retrieval gates unreachable.
+    const day = localDay(nowMs == null ? Date.now() : nowMs);
     const prev = Array.isArray(stat.retrievalDays) ? stat.retrievalDays : [];
     if (prev.indexOf(day) !== -1) return stat;
     stat.retrievalDays = prev.concat(day).slice(-MAX_RETRIEVAL_DAYS);
@@ -963,6 +1062,25 @@ function reviewSched(sched, right, nowMs, quality) {
   }
 
   const timeLimitSecs = (nQuestions) => nQuestions * EXAM_SECONDS_PER_QUESTION;
+  /* Elapsed time for a timed sitting, measured against THAT sitting's limit.
+   * Official blueprints can set a published limit (GB 57 min, FL 60 min) that
+   * differs from the generic per-question pacing. Using the generic figure
+   * understated the duration in exam history and could record a negative one
+   * when a learner finished with more time left than the generic allowance.
+   * Clamp both ends so history can never show an impossible duration. */
+  const elapsedExamSecs = (limitSecs, timeLeftSecs) => {
+    const limit = Number.isFinite(limitSecs) ? Math.max(0, limitSecs) : 0;
+    const left = Number.isFinite(timeLeftSecs) ? Math.max(0, timeLeftSecs) : 0;
+    return Math.min(limit, Math.max(0, limit - left));
+  };
+  /* A timed sitting is measured against the wall clock, not against how many
+   * setInterval callbacks the browser happened to deliver: background tabs
+   * throttle intervals, so counting ticks stretched a real exam's time limit.
+   * Ceil keeps the displayed second from flipping to 0 early. */
+  const examTimeLeftSecs = (endTsMs, nowMs) => {
+    if (!Number.isFinite(endTsMs) || !Number.isFinite(nowMs)) return 0;
+    return Math.max(0, Math.ceil((endTsMs - nowMs) / 1000));
+  };
 
   /**
    * Grade an exam. Unanswered questions are counted wrong upstream.
@@ -1247,6 +1365,10 @@ function reviewSched(sched, right, nowMs, quality) {
     // forms stay equally hard for every learner.
     const CASE_CLUSTER_N = 3; // mirrors CASE_CLUSTER_SIZE in scripts/content-checks.mjs
     let clusterBlocks = [];
+    // Cased questions not belonging to a reserved cluster are kept aside: they
+    // stay out of the topic strata, but are used as a last-resort fill so a form
+    // whose plain bank is too small still reaches exactly `n` items.
+    let spareCased = [];
     const clusterSeats = mode === "adaptive" ? 0 : Math.max(0, opts.caseStudySeats || 0);
     if (clusterSeats >= CASE_CLUSTER_N && bank.length > clusterSeats) {
       const groups = new Map();
@@ -1267,8 +1389,13 @@ function reviewSched(sched, right, nowMs, quality) {
         // be answerable (each carries its own stem) but is never in the spec.
         const cased = new Set();
         for (const g of groups.values()) for (const m of g) cased.add(m.id);
+        const reserved = new Set(clusterBlocks.flat().map((q) => q.id));
+        spareCased = (Array.isArray(opts.bank) ? opts.bank : [])
+          .filter((q) => cased.has(q.id) && !reserved.has(q.id));
         bank = bank.filter((q) => !cased.has(q.id));
-        n -= clusterBlocks.flat().length;
+        // The reserved slots are re-inserted as whole blocks after the shuffle;
+        // the remaining strata must supply only the other `n` seats.
+        n -= reserved.size;
       }
     }
     const cats = Array.from(new Set(bank.map((q) => q.cat)));
@@ -1336,6 +1463,15 @@ function reviewSched(sched, right, nowMs, quality) {
       const taken = new Set(chosen.map((q) => q.id));
       const leftovers = shuffle(bank.filter((q) => !taken.has(q.id)), rand);
       chosen.push(...leftovers.slice(0, n - chosen.length));
+    }
+    // Last resort: when the un-cased bank cannot fill the strata (e.g. a small
+    // bank whose cased questions make up most of it), fall back to the members
+    // of clusters we did NOT reserve. They each carry their own stem, so the
+    // form stays answerable and — crucially — still has exactly `n` items.
+    if (chosen.length < n && spareCased.length) {
+      const taken = new Set(chosen.map((q) => q.id));
+      const extra = shuffle(spareCased.filter((q) => !taken.has(q.id)), rand);
+      chosen.push(...extra.slice(0, n - chosen.length));
     }
     const rest = shuffle(chosen.slice(0, n), rand);
     if (!clusterBlocks.length) return rest;
@@ -1519,11 +1655,14 @@ function reviewSched(sched, right, nowMs, quality) {
     for (const a of analyses || []) {
       if (!a) continue;
       const cat = (typeof categoryOf === "function" ? categoryOf(a.scenario) : null) || "other";
-      const r = rows.get(cat) || { category: cat, attempts: 0, pts: 0, max: 0, late: 0, missed: 0, anticipatory: 0 };
+      const r = rows.get(cat) || { category: cat, attempts: 0, pts: 0, max: 0, late: 0, early: 0, missed: 0, anticipatory: 0 };
       r.attempts++;
       r.pts += a.pts || 0;
       r.max += 5;
       if (a.outcome === "late") r.late++;
+      // Keep "clicked too early" distinct from "detected late": they are
+      // opposite errors and need opposite coaching advice.
+      if (a.outcome === "early") r.early++;
       if (a.outcome === "missed") r.missed++;
       if (a.anticipation === "anticipatory") r.anticipatory++;
       rows.set(cat, r);
@@ -2064,6 +2203,56 @@ function reviewSched(sched, right, nowMs, quality) {
     if (p > 0) return { label: "Getting Started", tone: "early" };
     if (hasEvidence) return { label: "Getting Started", tone: "early" };
     return { label: "Not Started", tone: "early" };
+  }
+
+  /**
+   * Time left when a saved exam is resumed. The snapshot stores the remaining
+   * seconds at write time AND when it was written; a reload minutes later must
+   * not hand the learner those minutes back. Missing/old savedAt falls back to
+   * the stored seconds for older snapshots that never recorded it.
+   */
+  function resumeTimeLeftSecs(timeLeft, savedAt, nowMs) {
+    const base = num(timeLeft, 0, 0, 86400);
+    const at = num(savedAt, 0, 0, 8.64e15);
+    if (!at) return base;
+    const elapsed = Math.max(0, num(nowMs, Date.now(), 0, 8.64e15) - at) / 1000;
+    return Math.max(0, base - elapsed);
+  }
+
+  /**
+   * Honest completion criteria for the home readiness panel. States only what
+   * the app actually measures — bank coverage, topic mastery bands and recent
+   * mock scores — and names the study-progress bands as progress, never as a
+   * pass probability. The disclaimer is the same boundary the narrative uses:
+   * theory progress is not practical-driving readiness.
+   */
+  function readinessCriteria(opts) {
+    const o = opts || {};
+    const bank = Math.max(0, Math.floor(num(o.bankSize, 0, 0, 1e9)));
+    const seen = Math.max(0, Math.floor(num(o.seenCount, 0, 0, Math.max(bank, 1e9))));
+    const strong = Math.max(0, Math.floor(num(o.strongCount, 0, 0, 1e6)));
+    const risk = Math.max(0, Math.floor(num(o.riskCount, 0, 0, 1e6)));
+    const pct = Math.round(num(o.readinessPct, 0, 0, 100));
+    const band = readinessBand(pct, o.hasEvidence === true).label;
+    const mockAvg = o.mockAvgPct == null ? null : Math.round(num(o.mockAvgPct, 0, 0, 100));
+
+    const lines = [
+      bank > 0
+        ? `Coverage: ${seen} of ${bank} questions seen — the score is weighted toward breadth, so it climbs slowly at first.`
+        : "Coverage: no questions in the active bank yet.",
+      strong || risk
+        ? `Topics: ${strong} strong (mastery at least 80%) and ${risk} needing attention (mastery under 60%).`
+        : "Topics: answer a few questions to see strong and risk areas.",
+      mockAvg == null
+        ? "Recent mocks: none recorded yet — the score uses study evidence only."
+        : `Recent mocks: ${mockAvg}% average across up to three sittings — one input to the score, not a predicted result.`,
+      `Study-progress bands: Strong 90+, On Track 75+, Building 55+ — ${band} describes progress, not a pass rate.`,
+    ];
+    return {
+      band,
+      lines,
+      disclaimer: "This is a study heuristic, not a pass prediction or a claim that you are safe or ready for independent practical driving.",
+    };
   }
 
   /**
@@ -2863,6 +3052,25 @@ function reviewSched(sched, right, nowMs, quality) {
     const ans = Array.isArray(q.choices) && isFinite(q.a) ? q.choices[q.a] : "";
     return `${q.q || ""} Answer: ${ans}. ${q.why || ""}`.trim();
   }
+  /* Home hero sub-line. The "walk into" target is module copy (heroWalkInto),
+     not agencyShort: a learner walks into a DMV office, but the DVSA is an
+     agency, not a place — "walk into your DVSA" reads as nonsense to a Great
+     Britain learner. Falls back to agencyShort, then the generic "test". */
+  function heroSubLine(terms, opts) {
+    const t = terms || {};
+    const o = opts || {};
+    const walkInto = t.heroWalkInto || t.agencyShort || "test";
+    if (o.answered === 0) return `Study a little every day and walk into your ${walkInto} with confidence.`;
+    if (o.passedMock) return "You've passed a practice mock exam — keep drilling to stay sharp.";
+    return "Keep going — review your weak spots and drill the questions you missed.";
+  }
+  /* Hazard-perception label on the home card. The wording comes from the
+     jurisdiction module (tagline, then positioning) so a new module cannot
+     inherit another country's exam claims through a hardcoded UI branch. */
+  function hazardTagLine(hazardInfo) {
+    const h = hazardInfo || {};
+    return h.tagline || h.positioning || "training";
+  }
   /* ---------------- PWA install prompt (pure decision, DOM-free) ---------------- */
   // Decides whether Settings should offer installation. The browser owns the
   // real prompt: Chromium fires beforeinstallprompt (which the app defers),
@@ -2882,7 +3090,7 @@ function reviewSched(sched, right, nowMs, quality) {
   const RoadReadyCore = {
     SCHEMA_VERSION, DAILY_GOAL, DAILY_GOAL_MIN, DAILY_GOAL_MAX, EXAM_SECONDS_PER_QUESTION, MAX_EXAM_HISTORY,
     DAY_MS, isoDay, localDay, localDayBefore, daysBetweenLocalDates, validIsoDate, defaultState, defaultSettings, migrateState, sanitizeState,
-    touchStreak, dailyCount, bumpDaily, studyPlan,
+    touchStreak, dailyCount, bumpDaily, studyActivity, mockTrend, studyPlan,
     clampDailyGoal, validReminderTime, sanitizeReminder, reminderDue, streakAtRisk,
     ACHIEVEMENTS, levelFor, xpForAnswer, xpForExam, evaluateAchievements,
     XP_PER_CORRECT, XP_PER_WRONG, XP_EXAM_PASS, XP_EXAM_PERFECT, XP_PER_HAZARD_POINT,
@@ -2890,7 +3098,7 @@ function reviewSched(sched, right, nowMs, quality) {
     readiness, topicMastery, catAccuracy,
     adaptiveWeights, buildAdaptivePool, pickWeighted, missedQuestions,
     defaultSched, reviewSched, schedDue,
-    shuffle, timeLimitSecs, gradeExam, examBlueprint, assembleExam, officialExamAvailability,
+    shuffle, timeLimitSecs, elapsedExamSecs, examTimeLeftSecs, gradeExam, examBlueprint, assembleExam, officialExamAvailability,
     BASELINE_DEFAULT_N, buildBaselineSet, packDepthNotice,
     SIM_HAZARD_CLIPS, scaledHazardPass, combinedVerdict, simRecord, simHistory, simTrend,
     SIM_GATE_THEORY_FLOOR, simGate, simGateStats,
@@ -2905,7 +3113,7 @@ function reviewSched(sched, right, nowMs, quality) {
     retentionProbePool, studyMetrics, buildStudyExport,
     PROTOCOL_VERSION, SCORING_VERSION, MASTERY_VERSION, bankFingerprint,
     INTERVENTIONS, interventionFor,
-    readinessBand, strongAndRiskTopics, recommendedToday, dailyStudyRecommendation,
+    readinessBand, readinessCriteria, resumeTimeLeftSecs, strongAndRiskTopics, recommendedToday, dailyStudyRecommendation,
     signIdsInBank, SIGN_STAGES, SIGN_INTERVALS, signStage, reviewSign, signStudyOrder, signStageCounts,
     MIN_BUCKET_N, MAX_INTERVAL_WIDTH, CALIBRATION_BUCKETS, mockStability, bankCoverage,
     freezePrediction, attachOutcome, resolveAttemptPrediction, recordOfficialOutcome,
@@ -2913,12 +3121,14 @@ function reviewSched(sched, right, nowMs, quality) {
     MIN_RT_SAMPLES, MAX_RT_SAMPLES, MIN_RT_MS, MAX_RT_MS,
     normalizeRt, pushRtSample, rtPercentiles, classifyResponse, applyFluency, answerFluency,
     MAX_RETRIEVAL_DAYS, noteRetrieval,
+    MAX_PRACTICAL_LOG, MAX_RETENTION_LOG, MAX_OUTCOMES, MAX_PREDICTIONS,
     exportBundle, parseImport,
     ISSUE_KINDS, ISSUE_KIND_LABELS, MAX_ISSUE_REPORTS, MAX_ISSUE_NOTE,
     fileIssueReport, withdrawIssueReport, listedIssueReports,
     finderTokens, searchBank, searchSigns,
     RESUME_TTL_MS, buildResumeSnapshot, parseResumeSnapshot,
     COMMUTE_DEFAULT_N, buildCommuteQueue, commuteLine,
+    heroSubLine, hazardTagLine,
     installPromptState,
   };
 

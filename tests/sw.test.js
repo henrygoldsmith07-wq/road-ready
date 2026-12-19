@@ -6,48 +6,75 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as tick } from "node:timers/promises";
 
 const SRC = readFileSync(fileURLToPath(new URL("../sw.js", import.meta.url)), "utf8");
+const LOCATION = { origin: "https://road.ready", href: "https://road.ready/sw.js" };
 
-function loadSW(fetchImpl = async () => { throw new Error("offline"); }) {
+// A small in-memory stand-in for Cache Storage. Entries are keyed by fully
+// resolved URLs — the same way a real service worker resolves addAll/put
+// requests against its own base URL — and match() only ever returns a response
+// that was actually stored. There are deliberately no shortcut hits for
+// "index.html" or the origin: the offline fallback must come from the SHELL
+// that install() precaches, otherwise these tests would pass vacuously.
+function loadSW(fetchImpl = async () => { throw new Error("offline"); }, source = SRC) {
   const listeners = {};
   let skipWaitingCalled = false;
+  let claimCalls = 0;
   const selfObj = {
     addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
     skipWaiting: async () => { skipWaitingCalled = true; },
-    clients: { claim: async () => {} },
+    clients: { claim: async () => { claimCalls += 1; } },
   };
   const created = [];
   const deleted = [];
   const stores = {};
+
+  // Accept a Request-like object or a (possibly relative) string, exactly as
+  // the Cache API does: relative keys resolve against location.href.
+  const normalize = (req) => new URL(typeof req === "string" ? req : req.url, LOCATION.href).href;
+
   const cachesApi = {
     open: async (name) => (stores[name] ||= {
       name,
+      entries: new Map(),
+      // added/puts are diagnostic records kept for the assertions below;
+      // entries is the authoritative store that match() reads from.
       added: [],
       puts: [],
-      addAll: async (urls) => { stores[name].added.push(...urls); },
-      match: async (req) => {
-        const key = typeof req === "string" ? req : req.url;
-        return stores[name].puts.find((e) => e.url === key || key.endsWith("index.html")) ? { ok: true } : undefined;
+      addAll: async (urls) => {
+        for (const u of urls) {
+          stores[name].added.push(u);
+          stores[name].entries.set(normalize(u), { ok: true });
+        }
       },
-      put: async (req, _res) => { stores[name].puts.push({ url: typeof req === "string" ? req : req.url }); },
+      match: async (req) => stores[name].entries.get(normalize(req)),
+      put: async (req, res) => {
+        const key = normalize(req);
+        stores[name].puts.push({ url: key });
+        stores[name].entries.set(key, res);
+      },
     }),
     keys: async () => Object.keys(stores),
-    delete: async (k) => { deleted.push(k); return true; },
-    match: async (req) => {
-      const key = typeof req === "string" ? req : req.url;
-      for (const st of Object.values(stores)) {
-        if (st.puts.some((e) => e.url === key)) return { ok: true };
+    delete: async (name) => {
+      const existed = Object.prototype.hasOwnProperty.call(stores, name);
+      if (existed) {
+        delete stores[name];
+        deleted.push(name);
       }
-      // the worker's navigation fallback explicitly asks for the shell
-      if (key.endsWith("index.html") || key === "https://road.ready/" || key === "https://road.ready") return { ok: true };
+      return existed;
+    },
+    match: async (req) => {
+      const key = normalize(req);
+      for (const st of Object.values(stores)) {
+        if (st.entries && st.entries.has(key)) return st.entries.get(key);
+      }
       return undefined;
     },
   };
-  const fn = new Function("self", "caches", "location", "fetch", "URL", SRC);
-  fn(selfObj, cachesApi, { origin: "https://road.ready", href: "https://road.ready/sw.js" }, fetchImpl, URL);
+  const fn = new Function("self", "caches", "location", "fetch", "URL", source);
+  fn(selfObj, cachesApi, LOCATION, fetchImpl, URL);
   const dispatch = async (event, payload = {}) => {
     for (const fn of listeners[event] || []) await fn({ waitUntil: (p) => p, respondWith: (p) => p, ...payload });
   };
-  return { listeners, stores, created, deleted, dispatch, cachesApi, get skipWaitingCalled() { return skipWaitingCalled; } };
+  return { listeners, stores, created, deleted, dispatch, cachesApi, get claimCalls() { return claimCalls; }, get skipWaitingCalled() { return skipWaitingCalled; } };
 }
 
 describe("service worker", () => {
@@ -62,19 +89,31 @@ describe("service worker", () => {
     }
   });
 
-  it("activate deletes stale cache versions and claims clients", async () => {
+  it("activate deletes only stale Road Ready caches, spares foreign caches, and claims clients", async () => {
     const sw = loadSW();
     sw.stores["roadready-OLD"] = { added: [], puts: [], match: async () => undefined, put: async () => {} };
+    // A different app on the same origin owns this cache; our update must not
+    // wipe another PWA's offline data.
+    sw.stores["other-app-v1"] = { added: [], puts: [], match: async () => undefined, put: async () => {} };
     await sw.dispatch("activate");
+    // claim() runs in a later .then() of activate's waitUntil chain than the
+    // deletes, so let all queued microtasks settle before asserting.
+    await tick(0);
+    // Our stale version is deleted...
     expect(sw.deleted).toContain("roadready-OLD");
+    expect(sw.stores["roadready-OLD"]).toBeUndefined();
+    // ...but the foreign cache survives untouched...
+    expect(sw.deleted).not.toContain("other-app-v1");
+    expect(sw.stores["other-app-v1"]).toBeTruthy();
+    // ...and the new worker takes over the page.
+    expect(sw.claimCalls).toBe(1);
   });
 
-  it("offline navigation falls back to the cached shell", async () => {
+  it("offline navigation falls back to the precached shell", async () => {
     const sw = loadSW();
+    // install() precaches index.html via addAll; no manual seeding, so the
+    // hit below can only come from the real SHELL list.
     await sw.dispatch("install");
-    // seed a cached navigation response
-    const cache = await sw.cachesApi.open(Object.keys(sw.stores)[0]);
-    await cache.put("https://road.ready/index.html", { ok: true });
     let responded;
     const eventPayload = {
       request: { method: "GET", mode: "navigate", url: "https://road.ready/practice" },
@@ -84,6 +123,28 @@ describe("service worker", () => {
     await sw.dispatch("fetch", eventPayload);
     const res = await responded;
     expect(res).toBeTruthy(); // fell back to cache instead of throwing
+  });
+
+  it("offline fallback fails when index.html is missing from the SHELL", async () => {
+    // Simulate dropping index.html from the precache list in memory, without
+    // editing sw.js: only that SHELL entry disappears; the fallback code stays.
+    const withoutIndex = SRC.replace(/^[ \t]*"index\.html",[ \t]*\r?$/m, "");
+    expect(withoutIndex).not.toBe(SRC); // the SHELL entry really was removed
+
+    const sw = loadSW(undefined, withoutIndex);
+    await sw.dispatch("install");
+    const entries = sw.stores[Object.keys(sw.stores)[0]].entries;
+    expect([...entries.keys()]).not.toContain("https://road.ready/index.html");
+
+    let responded = "unset";
+    await sw.dispatch("fetch", {
+      request: { method: "GET", mode: "navigate", url: "https://road.ready/practice" },
+      respondWith: (p) => { responded = p; },
+    });
+    // No precached shell means caches.match("index.html") misses and the
+    // offline navigation cannot be answered — proving the stub is not
+    // fabricating a hit.
+    expect(await responded).toBeFalsy();
   });
 
   it("never touches cross-origin requests", async () => {

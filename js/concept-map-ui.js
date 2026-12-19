@@ -158,6 +158,10 @@
       details.className = "cm-details";
       const summaryEl = document.createElement("summary");
       summaryEl.textContent = "Details";
+      // The visible copy stays short, but every disclosure needs its own
+      // accessible name — otherwise a screen reader announces "Details,
+      // Details, Details" with no way to tell the concepts apart.
+      summaryEl.setAttribute("aria-label", "Details for " + row.label);
       details.appendChild(summaryEl);
 
       const ul = document.createElement("ul");

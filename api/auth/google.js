@@ -8,11 +8,21 @@ import {
   createPkce,
   GoogleNotConfigured,
 } from '../_lib/google.js';
-import { encodeFlowValue, MissingAuthSecret, randomToken, setFlowCookie } from '../_lib/session.js';
+import { encodeFlowValue, isProduction, MissingAuthSecret, randomToken, setFlowCookie } from '../_lib/session.js';
 import { AccountsNotConfigured, requireAccountsConfigured } from '../_lib/config.js';
 import { callerKey, hit } from '../_lib/ratelimit.js';
 
-export const FLOW_COOKIE = 'roadready_oauth_flow';
+/**
+ * `__Host-` requires Secure + Path=/ + no Domain — exactly how setFlowCookie
+ * writes it. In production use the prefixed name so a sibling subdomain cannot
+ * shadow the flow cookie and inject its own state/verifier/nonce. Tests keep the
+ * plain name so local HTTP sign-in keeps working.
+ */
+export function flowCookieName() {
+  return isProduction() ? '__Host-roadready_oauth_flow' : 'roadready_oauth_flow';
+}
+
+export const FLOW_COOKIE = flowCookieName();
 
 /** Starting a sign-in mints a nonce and a PKCE pair, so it is rate limited. */
 const SIGNIN_LIMIT = 10;

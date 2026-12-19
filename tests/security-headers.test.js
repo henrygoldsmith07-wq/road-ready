@@ -77,6 +77,33 @@ describe("local server header parity (serve.js)", () => {
     expect(servedCsp).toBe(prod.replace(/; upgrade-insecure-requests/, ""));
   });
 
+  it("serves every other production root header with the same value", () => {
+    const headersBlock = serveSrc.slice(
+      serveSrc.indexOf("const headers = {"),
+      serveSrc.indexOf("if (compressible"),
+    );
+    const served = Object.fromEntries(
+      [...headersBlock.matchAll(/"([^"]+)"\s*:\s*"([^"]*)"/g)].map((m) => [m[1], m[2]]),
+    );
+    for (const { key, value } of vercelRoot.headers) {
+      if (key === "Content-Security-Policy") continue; // checked above (HTTP-only delta)
+      expect(served[key], `serve.js missing or wrong header: ${key}`).toBe(value);
+    }
+  });
+
+  it("serves the same API headers as production, on both stub branches", () => {
+    const start = serveSrc.indexOf("const API_HEADERS = {");
+    const block = serveSrc.slice(start, serveSrc.indexOf("\n};", start) + 2);
+    const served = Object.fromEntries(
+      [...block.matchAll(/"([^"]+)"\s*:\s*"([^"]*)"/g)].map((m) => [m[1], m[2]]),
+    );
+    for (const { key, value } of vercelApi.headers) {
+      expect(served[key], `serve.js missing or wrong API header: ${key}`).toBe(value);
+    }
+    // The constant must actually be applied to both local /api responses.
+    expect(serveSrc.match(/\.\.\.API_HEADERS/g) || []).toHaveLength(2);
+  });
+
   it("answers the session endpoint like a deployment without accounts", () => {
     expect(serveSrc).toContain("/api/auth/session");
   });

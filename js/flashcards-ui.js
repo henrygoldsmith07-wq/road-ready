@@ -88,7 +88,9 @@
 
   /* The card is a 3D flip: both faces sit in the DOM and CSS hides the back
      only visually, so a screen reader read the answer before the learner
-     flipped. Expose exactly one face at a time and announce the state. */
+     flipped. Expose exactly one face at a time and announce the state. The
+     accessible name comes from that visible face, not an overriding label, so
+     it always contains the text the learner can see (WCAG label in name). */
   function syncCardState() {
     const card = $("flashcard");
     if (!card) return;
@@ -98,9 +100,6 @@
     if (front) front.setAttribute("aria-hidden", flipped ? "true" : "false");
     if (back) back.setAttribute("aria-hidden", flipped ? "false" : "true");
     card.setAttribute("aria-expanded", flipped ? "true" : "false");
-    card.setAttribute("aria-label", flipped
-      ? "Flashcard answer shown — flip to hide it"
-      : "Flashcard — flip to reveal the answer");
   }
 
   function flipCard() {
@@ -140,7 +139,7 @@
 
   function resetDeck() {
     const { getState, save } = ctx;
-    if (!confirm("Reset all 'known' marks?")) return;
+    if (!confirm("Reset all flashcard progress — known marks, spaced-review stages and deck order?")) return;
     const state = getState();
     state.fcKnown = {};
     state.signStudy = {};

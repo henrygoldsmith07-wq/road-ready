@@ -8,10 +8,31 @@ async function freshApp(page) {
   await expect(page.locator("#app")).toBeVisible();  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
 }
 
+/* Deterministic first-run gate. Sampling `isVisible()` once can race the first
+   paint and leave the modal covering the app. Wait until the layer settles into
+   one of two stable states — hidden (returning learner) or its Skip button
+   visible (first run) — then dismiss it if it is present. */
+async function dismissOnboarding(page) {
+  // data-app-ready is set after the app has committed the first-run state
+  // (showOnboarding()/the hidden branch run just before it), so this rules out
+  // the transient pre-paint `hidden` state a raw isVisible() can sample.
+  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
+  const onboarding = page.locator("#onboarding");
+  const skip = page.locator("#obSkip");
+  await Promise.race([
+    onboarding.waitFor({ state: "hidden" }),
+    skip.waitFor({ state: "visible" }),
+  ]);
+  if (await onboarding.isVisible()) {
+    await skip.click();
+    await onboarding.waitFor({ state: "hidden" });
+  }
+}
+
 test.describe("home → Today Plan adaptive action", () => {
   test("fresh learner sees the starting-check plan with a why and one primary action", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await expect(page.locator("#todayPlanCard")).toBeVisible();
     const title = await page.locator("#planTitle").textContent();
     // deterministic coach output for a fresh learner: the quick-start baseline
@@ -31,7 +52,7 @@ test.describe("home → Today Plan adaptive action", () => {
 
   test("plan action launches the coach's concrete drill", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator("#btnPlanAction").click();
     // either a quiz session starts (drill) or the settings screen opens (no date)
     const quiz = page.locator("#view-quiz.active");
@@ -41,7 +62,7 @@ test.describe("home → Today Plan adaptive action", () => {
 
   test("seeded mistakes change the plan to misconception repair", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.evaluate(() => {
       const key = "roadready.v1";
       const raw = JSON.parse(localStorage.getItem(key) || "{}");
@@ -69,7 +90,7 @@ test.describe("home → Today Plan adaptive action", () => {
       localStorage.setItem(key, JSON.stringify(raw));
     });
     await page.reload();
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     const title = (await page.locator("#planTitle").textContent()) || "";
     const why = (await page.locator("#planRationale").textContent()) || "";
     // the coach names the misconception specifically, not "practise signs"
@@ -80,7 +101,7 @@ test.describe("home → Today Plan adaptive action", () => {
 test.describe("wrong answer → explanation → concept repair", () => {
   test("a wrong answer shows the rule, a hedged distinction, and schedules a variant", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator("#topicBrowser").evaluate((d) => { d.open = true; });
     await page.locator("#topicGrid .topic-card").first().click();
     await expect(page.locator("#view-quiz")).toHaveClass(/active/);
@@ -124,15 +145,20 @@ test.describe("wrong answer → explanation → concept repair", () => {
 test.describe("mock → debrief → targeted drill", () => {
   test("a quick check debriefs concisely and offers a concept-targeted drill", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="exam"]').click();
     await page.locator('.setup-row:has-text("Quick Check")').click();
     await expect(page.locator("#view-quiz")).toHaveClass(/active/);
-    // answer all 10 — exam mode auto-advances after ~420ms, so pace the keys
+    // answer all 10 — exam mode auto-advances after ~420ms. Pace each key on
+    // observable state (counter bump or results view), not a fixed sleep.
     for (let i = 0; i < 30; i++) {
-      if (await page.locator("#view-results.active").isVisible().catch(() => false)) break;
-      await page.keyboard.press("1").catch(() => {});
-      await page.waitForTimeout(600);
+      if (await page.locator("#view-results").evaluate((el) => el.classList.contains("active"))) break;
+      const before = await page.locator("#qCounter").innerText();
+      await page.keyboard.press("1");
+      await expect.poll(async () => {
+        if (await page.locator("#view-results").evaluate((el) => el.classList.contains("active"))) return "results";
+        return await page.locator("#qCounter").innerText();
+      }, { timeout: 15000 }).not.toBe(before);
     }
     await expect(page.locator("#view-results")).toHaveClass(/active/);
     // debrief block exists and is concise
@@ -148,7 +174,7 @@ test.describe("mock → debrief → targeted drill", () => {
 test.describe("returning learner with overdue concepts", () => {
   test("overdue reviews produce a review-overdue plan with a concrete count", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.evaluate(() => {
       const key = "roadready.v1";
       const raw = JSON.parse(localStorage.getItem(key) || "{}");
@@ -165,7 +191,7 @@ test.describe("returning learner with overdue concepts", () => {
       localStorage.setItem(key, JSON.stringify(raw));
     });
     await page.reload();
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     const why = (await page.locator("#planRationale").textContent()) || "";
     const title = (await page.locator("#planTitle").textContent()) || "";
     expect(title + why).toMatch(/due|review|retention/i);
@@ -175,7 +201,7 @@ test.describe("returning learner with overdue concepts", () => {
 test.describe("GB sign learning", () => {
   test("GB deck shows GB wording and spaced stages", async ({ page }) => {
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
     await page.locator('#bottomNav button[data-nav="stats"]').click();
     await page.locator("#btnOpenSettings").click();
     await page.locator("#selStatePack").selectOption("UK");

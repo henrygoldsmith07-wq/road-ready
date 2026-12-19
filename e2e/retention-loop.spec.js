@@ -4,6 +4,22 @@
  * reviews instead of letting a new-questions-only count declare victory. */
 import { test, expect } from "@playwright/test";
 
+/* Wait for a stable first-run state instead of sampling isVisible() once: a
+ * pre-reveal false leaves #app inert and makes later assertions race. */
+async function dismissOnboarding(page) {
+  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
+  const onboarding = page.locator("#onboarding");
+  const skip = page.locator("#obSkip");
+  await Promise.race([
+    onboarding.waitFor({ state: "hidden" }),
+    skip.waitFor({ state: "visible" }),
+  ]);
+  if (await onboarding.isVisible()) {
+    await skip.click();
+    await onboarding.waitFor({ state: "hidden" });
+  }
+}
+
 async function boot(page) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e.message)));
@@ -11,7 +27,7 @@ async function boot(page) {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.locator("#app")).toBeVisible();  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
-  if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+  await dismissOnboarding(page);
   return errors;
 }
 
@@ -33,7 +49,7 @@ test("due-review session contains the due questions; goal names due reviews", as
   });
   await page.reload();
   await expect(page.locator("#app")).toBeVisible();  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
-  if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+  await dismissOnboarding(page);
 
   // The plan promises the due questions, and the goal line names the reviews.
   await expect(page.locator("#planTitle")).toContainText(/due/i);
@@ -71,7 +87,7 @@ test("goal stays honest when the count is complete but reviews are overdue", asy
   });
   await page.reload();
   await expect(page.locator("#app")).toBeVisible();  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
-  if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+  await dismissOnboarding(page);
 
   // The count is met, but overdue reviews keep the line from declaring victory.
   await expect(page.locator("#dailyGoal .dg-label")).toContainText(/Daily goal complete/i);

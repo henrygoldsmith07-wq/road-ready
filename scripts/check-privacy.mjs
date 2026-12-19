@@ -1,19 +1,33 @@
 /* Verifies each factual claim in docs/PRIVACY.md against the code. A privacy
    document that does not match the source is worse than none. */
 import fs from "node:fs";
-const problems = [];
-const appjs = fs.readFileSync("js/app.js", "utf8");
-const html = fs.readFileSync("index.html", "utf8");
-const swjs = fs.readFileSync("sw.js", "utf8");
-const privacyDoc = fs.readFileSync("docs/PRIVACY.md", "utf8");
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const jsFiles = fs.readdirSync("js").filter((f) => f.endsWith(".js")).map((f) => `js/${f}`);
-const jsSources = jsFiles.map((f) => fs.readFileSync(f, "utf8"));
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const problems = [];
+const appjs = fs.readFileSync(path.join(ROOT, "js/app.js"), "utf8");
+const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+const swjs = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
+const privacyDoc = fs.readFileSync(path.join(ROOT, "docs/PRIVACY.md"), "utf8");
+
+// Recurse into subdirectories (e.g. js/packs/uk.js) so no script escapes the
+// scan. Paths are kept repo-relative (forward slashes) so report lines such as
+// `js/packs/uk.js:42` stay readable regardless of the OS separator.
+function listJs(dir) {
+  return fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => {
+    const rel = `${dir}/${e.name}`;
+    if (e.isDirectory()) return listJs(rel);
+    return e.name.endsWith(".js") ? [rel] : [];
+  });
+}
+const jsFiles = listJs("js");
+const jsSources = jsFiles.map((f) => fs.readFileSync(path.join(ROOT, f), "utf8"));
 
 /* 1. The documented key set: one progress key plus two session-only helpers
    and the storage probe. An allow-list, not a count, so a new key must be
    documented in docs/PRIVACY.md before it can ship. */
-const DOCUMENTED_KEYS = ["roadready.v1", "roadready.probe", "roadready.session.v1", "roadready.commute.pos"];
+const DOCUMENTED_KEYS = ["roadready.v1", "roadready.probe", "roadready.session.v1", "roadready.commute.pos", "roadready.meta.v1"];
 const keys = new Set();
 for (const s of jsSources) for (const m of s.matchAll(/"(roadready\.[\w.-]+)"/g)) keys.add(m[1]);
 for (const k of keys) if (!DOCUMENTED_KEYS.includes(k)) problems.push(`undocumented storage key ${k}`);
@@ -100,7 +114,7 @@ if (!/JSON\.stringify\(Core\.exportBundle\(state\)\)/.test(appjs)) {
 
 /* 7. sign-out must not delete, and the doc must say so. The sign-out button is
    rendered by js/account-ui.js, not app.js. */
-const accountUi = fs.readFileSync("js/account-ui.js", "utf8");
+const accountUi = fs.readFileSync(path.join(ROOT, "js/account-ui.js"), "utf8");
 const signOutBlock = accountUi.slice(accountUi.indexOf('"Sign out"'), accountUi.indexOf('"Sign out"') + 400);
 if (/localStorage\s*\.\s*(clear|removeItem)|Core\.defaultState/.test(signOutBlock)) {
   problems.push("sign-out touches local data");

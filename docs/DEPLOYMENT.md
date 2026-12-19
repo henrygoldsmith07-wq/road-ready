@@ -18,7 +18,9 @@ Security headers (`Content-Security-Policy`, `X-Content-Type-Options`, `Referrer
 | `AUTH_SECRET` | accounts only | Session signing key — generate with `openssl rand -base64 32`. Production refuses keys shorter than 32 characters. |
 | `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | accounts only | Google OAuth client (redirect: `https://<your-domain>/api/auth/callback`) |
 | `AUTH_URL` | accounts, production | Canonical origin. Production **requires** it so a spoofed `Host` header can never steer the OAuth redirect. |
-| `NODE_ENV` | accounts, production | Set to `production`. Vercel sets it automatically, and the app also treats `VERCEL_ENV=production` or `VERCEL=1` as production, so the session cookie still gets `Secure` and the `__Host-` prefix if `NODE_ENV` is ever missing. |
+| `NODE_ENV` | accounts, production | Set to `production`. Vercel sets it automatically, and the app also treats `VERCEL_ENV=production` or `VERCEL=1` as production. One shared predicate drives every account decision — requiring `AUTH_URL`, enforcing HTTPS / canonical-origin pinning, and writing cookies with `Secure` and the `__Host-` prefix — so a production deploy that forgot `NODE_ENV` is still fully hardened. |
+
+Both the session cookie and the short-lived OAuth flow cookie (`state`, PKCE verifier, nonce) are HMAC-signed and, in production, use the `__Host-` prefix (`__Host-roadready_session`, `__Host-roadready_oauth_flow`). The signature means a value injected by a client or a shadowing sibling subdomain cannot supply accepted OAuth state; the prefix stops sibling subdomains from shadowing the cookie at all.
 
 No accounts configured? Deploy the static app as-is — sign-in never appears and the PWA works fully offline.
 
@@ -69,7 +71,7 @@ npm run sw:version          # regenerate after changing any shell asset
 npm run sw:version -- --check   # CI mode: fails if sw.js is stale
 ```
 
-`npm test` regenerates it; CI only checks it. This means a deployed change can never leave users on a stale cache because someone forgot to bump a string. The page offers a "Reload" toast when a new worker takes over (update activation), so users are never silently migrated mid-session.
+`npm test` (through `tests/sw.test.js`) and CI both **check** it, but neither rewrites `sw.js`: regenerate it locally with `npm run sw:version` after changing any shell asset. A stale version fails the test, so a deployed change can never leave users on a stale cache because someone forgot to bump a string. The page offers a "Reload" toast when a new worker takes over (update activation), so users are never silently migrated mid-session.
 
 ## Database migrations
 
@@ -89,7 +91,7 @@ To apply a new migration on the production database, run its contents once via y
 
 ## Release checklist (cutting a version)
 
-1. `npm test` locally (unit + content + hygiene + SW version regeneration).
+1. `npm run sw:version` after any shell change, then `npm test` locally (unit + content + hygiene + SW version check).
 2. `npm run test:e2e` and, ideally, `npm run audit`.
-3. Bump `version` in `package.json` (the app surfaces `APP_VERSION` in predictions) and run `npm run sw:version`.
+3. Bump `version` in `package.json` **and the hardcoded `APP_VERSION` constant in `js/app.js`** (that constant, not the package field, is what the app surfaces in prediction exports), keep them aligned, and run `npm run sw:version`.
 4. Commit → CI green → merge to `main` → verify the production deployment's health at `/` (app loads offline in a fresh tab, sign-in only if configured).

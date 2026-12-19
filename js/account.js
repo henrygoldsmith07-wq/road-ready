@@ -16,6 +16,14 @@
 (function () {
   const SIGNED_OUT = { available: false, user: null };
 
+  /* A fetch rejection (offline, DNS failure, aborted request) is a normal
+   * outcome for an offline-first app, not an exception for the click handler to
+   * swallow: without a result object the Settings note stayed on "Saving…"
+   * forever and the learner got no explanation. */
+  function unreachable() {
+    return { status: "error", message: "Could not reach the server. Check your connection and try again." };
+  }
+
   /** Who is signed in, and whether sign-in exists on this deployment at all. */
   async function fetchAccount() {
     try {
@@ -67,15 +75,18 @@
    * server checks it atomically with the write.
    */
   async function push(bundleText, expectedRevision) {
-    const response = await fetch("/api/sync", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        payload: { bundle: bundleText },
-        version: 1,
-        expectedRevision: expectedRevision == null ? null : expectedRevision,
-      }),
-    });
+    let response;
+    try {
+      response = await fetch("/api/sync", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          payload: { bundle: bundleText },
+          version: 1,
+          expectedRevision: expectedRevision == null ? null : expectedRevision,
+        }),
+      });
+    } catch { return unreachable(); }
     if (response.status === 401) return { status: "signed-out" };
     if (response.status === 409) {
       const body = await response.json().catch(() => ({}));
@@ -101,7 +112,10 @@
 
   /** Downloads this account's bundle as text, for Core.parseImport to validate. */
   async function pull() {
-    const response = await fetch("/api/sync", { headers: { accept: "application/json" } });
+    let response;
+    try {
+      response = await fetch("/api/sync", { headers: { accept: "application/json" } });
+    } catch { return unreachable(); }
     if (response.status === 401) return { status: "signed-out" };
     if (response.status === 503) {
       return { status: "unavailable", message: "Sync is not configured for this deployment." };
@@ -126,14 +140,20 @@
 
   /** Removes the account's copy. This device keeps its progress. */
   async function deleteRemote() {
-    const response = await fetch("/api/sync", { method: "DELETE" });
+    let response;
+    try {
+      response = await fetch("/api/sync", { method: "DELETE" });
+    } catch { return unreachable(); }
     if (!response.ok) return { status: "error", message: "Delete failed (" + response.status + ")" };
     return { status: "empty" };
   }
 
   /** Deletes the signed-in account and its cloud snapshot. Local data remains. */
   async function deleteAccount() {
-    const response = await fetch("/api/account", { method: "DELETE" });
+    let response;
+    try {
+      response = await fetch("/api/account", { method: "DELETE" });
+    } catch { return unreachable(); }
     if (response.status === 401) return { status: "signed-out" };
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));

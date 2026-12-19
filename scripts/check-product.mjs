@@ -18,10 +18,14 @@
  * Run: node scripts/check-product.mjs
  */
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import Core from "../js/core.js";
 import Coach from "../js/coach.js";
 import Explain from "../js/explain.js";
 import { loadContent } from "./content-loader.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const C = loadContent();
 const bank = C.QUESTIONS;
@@ -63,7 +67,7 @@ if (!Core.migrateState("{not json", {}).warnings.includes("corrupt-json")) {
 }
 
 /* ---------- 3. the home surface keeps the primary action reachable ---------- */
-const html = fs.readFileSync("index.html", "utf8");
+const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
 const homeStart = html.indexOf('<section class="view" id="view-home">');
 const homeEnd = html.indexOf("<section", homeStart + 10);
 const home = html.slice(homeStart, homeEnd === -1 ? undefined : homeEnd);

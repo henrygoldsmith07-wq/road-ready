@@ -41,14 +41,28 @@
 
     // confidence survey until all topics rated
     const survey = $("confidenceSurvey");
+    const categories = Object.keys(ctx.CATEGORIES);
+    const total = categories.length;
     const rated = new Set(state.study.confidence.map((c) => c.catId));
-    const missing = Object.keys(ctx.CATEGORIES).filter((c) => !rated.has(c));
+    const missing = categories.filter((c) => !rated.has(c));
     if (missing.length) {
       survey.hidden = false;
+      const shown = Math.min(3, missing.length);
+      const ratedCount = total - missing.length;
+
       const prompt = document.createElement("p");
       prompt.className = "outcome-meta mb-6";
-      prompt.textContent = "Before studying: how confident are you per topic? (1 = no idea, 5 = very confident)";
-      survey.replaceChildren(prompt);
+      prompt.textContent = "Confidence check: how confident are you per topic? (1 = no idea, 5 = very confident)";
+
+      const progress = document.createElement("p");
+      progress.className = "outcome-meta mb-6 study-survey-progress";
+      progress.textContent = `Survey progress: ${ratedCount} of ${total} topics rated`;
+
+      const unlock = document.createElement("p");
+      unlock.className = "outcome-meta mb-6 study-survey-unlock";
+      unlock.textContent = `Rate all ${total} topics to unlock the baseline exam (${shown} shown now).`;
+
+      survey.replaceChildren(prompt, progress, unlock);
       missing.slice(0, 3).forEach((cat) => {
         const c = ctx.CATEGORIES[cat];
         const row = document.createElement("div");

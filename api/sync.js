@@ -69,6 +69,20 @@ export default async function handler(req, res) {
   try {
     const session = readSessionPayload(readCookies(req)[SESSION_COOKIE]);
     if (!session) return json(res, 401, { error: 'Not signed in' });
+
+    // Rate-limit before the database lookup. Every request — even one answered
+    // 429 — used to pay for a findUserById round trip, so a burst could drive
+    // an unbounded number of expensive Neon SELECTs and writes.
+    const key = callerKey(req, process.env.AUTH_SECRET);
+    let limit = null;
+    if (req.method === 'GET') limit = hit(`${key}:read`, READ_LIMIT, LIMIT_WINDOW_MS);
+    else if (req.method === 'PUT') limit = hit(`${key}:write`, WRITE_LIMIT, LIMIT_WINDOW_MS);
+    else if (req.method === 'DELETE') limit = hit(`${key}:delete`, WRITE_LIMIT, LIMIT_WINDOW_MS);
+    if (limit && !limit.allowed) {
+      res.setHeader('Retry-After', String(limit.retryAfterSeconds));
+      return json(res, 429, { error: 'Too many requests' });
+    }
+
     // Resolve every time: a deleted account must not keep writing.
     const user = await findUserById(session.uid);
     if (!user) return json(res, 401, { error: 'Not signed in' });
@@ -81,14 +95,7 @@ export default async function handler(req, res) {
       }
     }
 
-    const key = callerKey(req, process.env.AUTH_SECRET);
-
     if (req.method === 'GET') {
-      const limit = hit(`${key}:read`, READ_LIMIT, LIMIT_WINDOW_MS);
-      if (!limit.allowed) {
-        res.setHeader('Retry-After', String(limit.retryAfterSeconds));
-        return json(res, 429, { error: 'Too many requests' });
-      }
       // ?meta=1 asks for the snapshot's timestamp and revision only. The
       // client polls those two columns to show "last saved ..."; fetching the
       // whole backup bundle for that shipped up to 4 MB on every poll.
@@ -106,11 +113,6 @@ export default async function handler(req, res) {
 
     if (req.method === 'PUT') {
       if (isCrossOriginRequest(req)) return json(res, 403, { error: 'Cross-origin request refused' });
-      const limit = hit(`${key}:write`, WRITE_LIMIT, LIMIT_WINDOW_MS);
-      if (!limit.allowed) {
-        res.setHeader('Retry-After', String(limit.retryAfterSeconds));
-        return json(res, 429, { error: 'Too many requests' });
-      }
       // Cheap rejection of non-JSON uploads before buffering the body.
       const contentType = String(req.headers['content-type'] || '');
       if (!contentType.includes('application/json')) {

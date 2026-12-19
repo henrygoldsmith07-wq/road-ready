@@ -419,11 +419,66 @@ function instructorSummary(input) {
   return lines.join("\n");
 }
 
+/* One-page weak-spots sheet: the same measured inputs the Progress screen
+ * already uses, shaped for print. Pure and DOM-free; every free-text value is
+ * flattened to one line and every list is bounded so a long label cannot turn
+ * a one-page sheet into several. Nothing here invents a pass probability. */
+function weakSpotSheet(input) {
+  const src = (input && typeof input === "object") ? input : {};
+  const oneLine = (s) => String(s == null ? "" : s).replace(/[\r\n]+/g, " ").trim();
+  const num = (v, fallback) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
+  const pct = (v) => Math.max(0, Math.min(100, Math.round(num(v, 0))));
+  const count = (v) => Math.max(0, Math.floor(num(v, 0)));
+  const rows = (list, limit) => (Array.isArray(list) ? list : []).slice(0, limit).map((t) => {
+    const row = t && typeof t === "object" ? t : {};
+    const name = oneLine(row.name) || "Unnamed topic";
+    const mastery = row.masteryPct == null ? null : pct(row.masteryPct);
+    const accuracy = row.accuracyPct == null ? null : pct(row.accuracyPct);
+    const detail = [mastery == null ? null : `${mastery}% mastery`, accuracy == null ? null : `${accuracy}% accuracy`]
+      .filter(Boolean).join(" · ");
+    return { name, detail: detail || "No measured detail yet" };
+  });
+
+  const answered = count(src.answered);
+  const seen = count(src.seenCount);
+  const bank = count(src.bankSize);
+  const mocks = (Array.isArray(src.recentMocks) ? src.recentMocks : []).slice(-3).map((m) => {
+    const row = m && typeof m === "object" ? m : {};
+    return `${count(row.correct)}/${count(row.total)}`;
+  });
+  const facts = [
+    { label: "Study progress", value: `${oneLine(src.band) || "Not Started"} · uncalibrated` },
+    { label: "Bank coverage", value: bank > 0 ? `${seen} of ${bank} questions (${pct(src.coveragePct)}%)` : "No questions in the active bank" },
+    { label: "Questions answered", value: answered > 0
+      ? `${answered} (${src.accuracyPct == null ? "accuracy unavailable" : pct(src.accuracyPct) + "% correct"})`
+      : "None yet" },
+    { label: "Recent mocks", value: mocks.length ? mocks.join(" · ") : "None taken yet" },
+    { label: "Recurring misconceptions", value: `${count(src.recurringMisconceptions)} outstanding` },
+  ];
+  const outstanding = [];
+  if (count(src.recurringMisconceptions) > 0) {
+    outstanding.push(`${count(src.recurringMisconceptions)} misconception${count(src.recurringMisconceptions) === 1 ? "" : "s"} still recurring — repair before more new questions.`);
+  }
+  if (!mocks.length) outstanding.push("No mock exam recorded yet — sit a timed mock when the weak areas improve.");
+  if (!outstanding.length) outstanding.push("No outstanding measured weakness selected for this sheet.");
+
+  return {
+    title: "Road Ready — weak spots sheet",
+    meta: `${oneLine(src.jurisdictionLabel) || "driving theory"} · ${oneLine(src.dateISO) || new Date().toISOString().slice(0, 10)}`,
+    facts,
+    strong: rows(src.strongTopics, 2),
+    weak: rows(src.weakTopics, 5),
+    outstanding,
+    nextStep: oneLine(src.nextStep) || "Keep following the Today Plan.",
+    footer: "These figures describe study so far. They are a study heuristic, not a predicted pass probability, and theory readiness is not practical-driving readiness.",
+  };
+}
+
 const RoadReadyExplain = {
   T, DISTRACTOR_TRAPS, distractorTrap, classifyMistake, classifyMistakeWithTrap,
   explainRecommendation,
   wrongAnswerBreakdown, temptingReason, firstSentence,
-  instructorSummary,
+  instructorSummary, weakSpotSheet,
 };
 
 if (typeof module !== "undefined" && module.exports) module.exports = RoadReadyExplain;

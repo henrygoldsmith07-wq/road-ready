@@ -1,9 +1,9 @@
 /* Road Ready — jurisdiction registry (pluggable product architecture).
  *
- * PRODUCT DECISION (2026-08-23): Road Ready is a jurisdiction-pluggable
- * driving-theory trainer. It launches with ONE jurisdiction done extremely
- * well — the United States — and grows by adding jurisdiction modules, not by
- * special-casing content.
+ * PRODUCT DECISION (2026-08-23, updated as modules shipped): Road Ready is a
+ * jurisdiction-pluggable driving-theory trainer. It ships with two active
+ * jurisdiction modules — the United States and Great Britain — and grows by
+ * adding further modules, not by special-casing content.
  *
  * A jurisdiction module ships, per country:
  *   - regions:        its sub-jurisdictions (state packs, each with questions,
@@ -28,6 +28,7 @@ const JURISDICTIONS = {
     defaultRegion: null, // users pick a state; "generic" = universal bank only
     terminology: {
       agencyShort: "DMV",          // generic US shorthand (states vary — see SOURCE_REGISTRY agencies)
+      heroWalkInto: "DMV",         // what a learner walks into on test day — a place, not the agency
       examName: "knowledge test",
       examShort: "written test",
       learnerPermit: "learner's permit",
@@ -40,6 +41,7 @@ const JURISDICTIONS = {
       includedInExam: false,
       positioning: "bonus training",
       officialFormat: null,
+      tagline: "bonus training — not part of most U.S. knowledge exams",
     },
     guide: {
       scope: "us",
@@ -56,6 +58,7 @@ const JURISDICTIONS = {
     defaultRegion: null, // users pick the UK car pack; universal US bank never mixes in
     terminology: {
       agencyShort: "DVSA",          // Driver and Vehicle Standards Agency (GB car theory)
+      heroWalkInto: "theory test",  // GB learners sit the test at a centre; the DVSA is an agency, not a place
       examName: "theory test",
       examShort: "theory test",
       learnerPermit: "provisional licence",
@@ -67,6 +70,7 @@ const JURISDICTIONS = {
       includedInExam: true,
       positioning: "core section",
       officialFormat: "14 clips, 44/75",
+      tagline: "core section of your theory test — real test: 14 clips, 44/75",
       trainingLabel: "Hazard identification training",
       officialLabel: "Official-test simulation unavailable",
       officialNote: "Road Ready uses original scenarios, not DVSA clips; this is training, not an official simulation.",

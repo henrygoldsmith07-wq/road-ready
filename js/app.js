@@ -208,6 +208,7 @@ function startRetentionProbes() {
 }
 const FALLBACK_TERMS = {
   agencyShort: "DMV",
+  heroWalkInto: "DMV",
   examName: "knowledge test",
   examShort: "written test",
   learnerPermit: "learner's permit",
@@ -215,10 +216,16 @@ const FALLBACK_TERMS = {
   rulesLabel: "State Rules",
   sourceLabel: "the official driver handbook",
 };
-const FALLBACK_HAZARD = { includedInExam: false, positioning: "bonus training" };
+const FALLBACK_HAZARD = { includedInExam: false, positioning: "bonus training", tagline: "bonus training — not part of most U.S. knowledge exams" };
 /* Country follows the selected pack through the jurisdiction registry.
    Keeps terminology, hazard positioning and exam naming data-driven. */
 function countryForPack(packId) {
+  // No-arg calls resolve the selected pack — the same convention
+  // termsForPack and hazardInfoForPack use below. Without this step a no-arg
+  // call reached jurisdictionForRegion(undefined), which falls back to the
+  // launch jurisdiction, so first-run copy could name the wrong country next
+  // to the right exam terms ("United States Highway Code … DVSA").
+  if (packId == null && typeof state !== "undefined") packId = state.settings.statePack;
   if (typeof Jur.jurisdictionForRegion === "function") return Jur.jurisdictionForRegion(packId);
   const all = (Jur.JURISDICTIONS) || {};
   const selected = Object.values(all).find((country) =>
@@ -238,6 +245,29 @@ function hazardInfoForPack(packId) {
 }
 const APP_VERSION = "1.1.0";
 const STORE_KEY = "roadready.v1";
+/* Cross-tab write guard. State is loaded once per tab and written as a whole,
+ * so two open tabs otherwise overwrite each other's newer progress. Every save
+ * bumps a revision in a separate key with a fingerprint of the saved state; a
+ * tab that sees a different, newer state from elsewhere stops writing and asks
+ * to reload. An identical-state save from another tab (e.g. its first boot) is
+ * not a conflict. */
+const META_KEY = "roadready.meta.v1";
+const TAB_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
+let localRev = 0;
+let localFp = ""; // fingerprint of the state this tab last loaded or wrote
+let localMark = ""; // progress counters; boot-time normalisation changes other fields
+let staleTab = false;
+function progressMark(s) {
+  const st = s || {};
+  const qstats = st.qstats && typeof st.qstats === "object" ? st.qstats : {};
+  return [st.answered || 0, st.correctCount || 0, (st.exams || []).length, Object.keys(qstats).length].join("|");
+}
+function stateFingerprint(s) {
+  const text = JSON.stringify(s || {});
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36);
+}
 /** @returns {any} element by id — vanilla app, DOM types vary per caller */
 const $ = (id) => document.getElementById(id);
 const on = (el, ev, fn) => el.addEventListener(ev, fn);
@@ -252,6 +282,58 @@ const rawGet = (k) => storageOk ? localStorage.getItem(k) : (memStore[k] ?? null
 const rawSet = (k, v) => { if (storageOk) localStorage.setItem(k, v); else memStore[k] = v; };
 
 let state = loadState();
+
+function readMeta() {
+  try {
+    const m = JSON.parse(rawGet(META_KEY) || "null");
+    const rev = m && Number.isFinite(Number(m.rev)) ? Math.floor(Number(m.rev)) : 0;
+    return {
+      rev: Math.max(0, rev),
+      tab: m && typeof m.tab === "string" ? m.tab : "",
+      fp: m && typeof m.fp === "string" ? m.fp : "",
+      mark: m && typeof m.mark === "string" ? m.mark : "",
+    };
+  } catch { return { rev: 0, tab: "", fp: "", mark: "" }; }
+}
+localRev = readMeta().rev;
+localFp = stateFingerprint(state);
+localMark = progressMark(state);
+
+function showStaleTabBanner() {
+  const host = document.getElementById("tabStaleBanner");
+  if (!host || staleTab) return;
+  staleTab = true;
+  host.hidden = false;
+  host.replaceChildren();
+  const box = document.createElement("div");
+  box.className = "resume-box tab-stale-box";
+  box.setAttribute("role", "alert");
+  const text = document.createElement("div");
+  text.className = "resume-text";
+  text.textContent = "Progress changed in another tab. This tab is read-only until you reload — reloading will show the newest saved progress.";
+  const row = document.createElement("div");
+  row.className = "resume-actions";
+  const reloadBtn = document.createElement("button");
+  reloadBtn.type = "button";
+  reloadBtn.className = "btn primary";
+  reloadBtn.textContent = "Reload";
+  reloadBtn.addEventListener("click", () => location.reload());
+  row.appendChild(reloadBtn);
+  box.append(text, row);
+  host.appendChild(box);
+}
+
+function remoteStateIsNewer(meta) {
+  if (!meta.tab || meta.tab === TAB_ID || meta.rev <= localRev) return false;
+  // Progress counters are the conflict signal: a second tab's boot save can
+  // change timestamps/settings without changing what the learner has done.
+  if (meta.mark) return meta.mark !== localMark;
+  return !meta.fp || meta.fp !== localFp; // legacy metadata
+}
+window.addEventListener("storage", (e) => {
+  if (e.key !== STORE_KEY && e.key !== META_KEY) return;
+  if (remoteStateIsNewer(readMeta())) showStaleTabBanner();
+});
 
 function loadState() {
   let parsed;
@@ -279,8 +361,20 @@ function showPersistenceWarning(kind) {
   el.innerHTML = `${icon("alert", 17)}<div><b>Progress is not being saved</b><small>${kind === "quota" ? "Storage is full — export a backup and free browser storage." : kind === "unavailable" ? "Browser storage is unavailable — export a backup if possible." : "The last save could not be completed. Your latest activity may be lost."}</small></div>`;
 }
 function save() {
+  // Re-check at write time: a storage event can still be queued when this tab
+  // tries to save, so the flag alone would let a stale write through.
+  if (staleTab || remoteStateIsNewer(readMeta())) {
+    showStaleTabBanner();
+    return;
+  }
   try {
+    // State first, revision second: another tab sees the data event and then
+    // the revision bump, never the other way round.
     rawSet(STORE_KEY, JSON.stringify(state));
+    localFp = stateFingerprint(state);
+    localMark = progressMark(state);
+    localRev = readMeta().rev + 1;
+    rawSet(META_KEY, JSON.stringify({ rev: localRev, tab: TAB_ID, fp: localFp, mark: localMark, at: Date.now() }));
     const el = document.getElementById("storageWarning");
     if (el) el.remove();
   } catch (e) {
@@ -394,6 +488,9 @@ function importProgress(file) {
     renderHome(); renderStats(); renderFlashcards();
     toast("Progress imported", "Your history is back.", "download");
   };
+  // A file that cannot be read must say so; without this the Restore button
+  // looked inert and learners assumed their backup had been applied.
+  reader.onerror = () => alert("That file could not be read. Try again.");
   reader.readAsText(file);
 }
 
@@ -481,7 +578,9 @@ function achievementSnapshot(sessionAnswers) {
     streak: state.streak.count,
     examsPassed: state.exams.filter(e => e.pass).length,
     hazardBest: state.hazardBest,
-    hazardPct: state.hazardBest ? state.hazardBest / (HZ_SCENARIOS.length * 5) : 0,
+    // The run's own denominator (12 scenes of training, 14 in the simulation)
+    // is recorded when it finishes — the full bank's 35 scenes is not a run.
+    hazardPct: state.hazardPct || 0,
     readinessPct: Math.round(readiness() * 100),
     allSignsKnown: fcIds().every(id => state.fcKnown[id]),
     perfectRun: !!(session && session.perfectRun),
@@ -505,8 +604,9 @@ function applyTTS() {
   // The button declared aria-pressed="false" in the markup and never updated
   // it, so a screen reader announced "not pressed" while narration was on.
   b.setAttribute("aria-pressed", state.settings.tts ? "true" : "false");
-  // "Read off" read as a command. Name the feature and its state.
-  b.innerHTML = `${icon(state.settings.tts ? "volume" : "volume-off", 13)} Read aloud: ${state.settings.tts ? "on" : "off"}`;
+  // Short label fits the 1/3-width button on a phone; state is conveyed by
+  // aria-pressed and the .on styling, not by wrapping the visible text.
+  b.innerHTML = `${icon(state.settings.tts ? "volume" : "volume-off", 13)} Read aloud`;
 }
 function speak(text) {
   if (!state.settings.tts || !ttsSupported() || !text) return;
@@ -524,6 +624,10 @@ function stopSpeaking() {
 /* ---------------- study time tracking ---------------- */
 let ttTick = 0;
 setInterval(() => {
+  // A background tab still has an active view. Without this guard a tab left
+  // open overnight banks hours of "study time", polluting Progress and the
+  // outcome-journal snapshots used for calibration.
+  if (document.hidden) return;
   const v = document.querySelector(".view.active");
   if (!v) return;
   if (["view-quiz", "view-flashcards", "view-review", "view-hazard", "view-commute"].includes(v.id)) {
@@ -572,21 +676,69 @@ async function switchPack(packId) {
   save();
   bank = Packs.filterBankForPack(ALL_QUESTIONS, state.settings.statePack);
   try { clearResume(); } catch { /* pack switch invalidates any snapshot */ }
+  // A GB load can finish while the setup view is already on screen. The
+  // uk-ready event fires BEFORE this function resumes and sets statePack, so
+  // its repaint is skipped; repaint here as well or the learner keeps looking
+  // at the previous jurisdiction's options until they navigate away.
+  repaintPackViews();
   return true;
+}
+/* Switching to GB can await a one-time ~1.6MB download. Hold the controls and
+ * announce progress so the chooser does not look dead, then restore whatever
+ * state they were in (including on a failed load, whose toast comes from
+ * switchPack itself). */
+async function switchPackWithFeedback(sel, nextBtn, status) {
+  const target = sel.value;
+  let statusEl = status;
+  if (target === "UK" && !statusEl) {
+    // Onboarding has no pack note of its own, so make a small polite one next
+    // to the select. Settings reuses its existing #statePackNote instead.
+    statusEl = document.createElement("p");
+    statusEl.className = "setting-note pack-load-status";
+    const parent = sel.parentElement || document.body;
+    if (sel.nextSibling) parent.insertBefore(statusEl, sel.nextSibling);
+    else parent.appendChild(statusEl);
+  }
+  const originalText = statusEl ? statusEl.textContent : "";
+  const originalRole = statusEl ? statusEl.getAttribute("role") : null;
+  const originalLive = statusEl ? statusEl.getAttribute("aria-live") : null;
+  const wasSelDisabled = sel.disabled;
+  const wasNextDisabled = nextBtn ? nextBtn.disabled : false;
+  if (target === "UK") {
+    statusEl.textContent = "Downloading Great Britain questions…";
+    statusEl.setAttribute("role", "status");
+    statusEl.setAttribute("aria-live", "polite");
+    sel.disabled = true;
+    if (nextBtn) nextBtn.disabled = true;
+  }
+  try {
+    return await switchPack(target);
+  } finally {
+    sel.disabled = wasSelDisabled;
+    if (nextBtn) nextBtn.disabled = wasNextDisabled;
+    if (statusEl) {
+      statusEl.textContent = originalText;
+      if (originalRole == null) statusEl.removeAttribute("role"); else statusEl.setAttribute("role", originalRole);
+      if (originalLive == null) statusEl.removeAttribute("aria-live"); else statusEl.setAttribute("aria-live", originalLive);
+    }
+  }
 }
 /* Late-arriving GB bank (idle preload or a load that resolved after the user
    moved on): fold it into the banks and repaint whatever is showing counts
    from them. Without this, a setup view rendered mid-load keeps showing an
    empty bank even though the questions are now on the device. */
-function onUkReady() {
-  refreshBank();
-  if (state.settings.statePack !== "UK") return;
+function repaintPackViews() {
   renderStateFacts();
   renderHome();
   renderFlashcards();
   if ($("view-setup") && $("view-setup").classList.contains("active") && _setupMode) {
     startSetup(_setupMode, _setupFocus || undefined);
   }
+}
+function onUkReady() {
+  refreshBank();
+  if (state.settings.statePack !== "UK") return;
+  repaintPackViews();
 }
 if (typeof window !== "undefined") {
   window.addEventListener("roadready:uk-ready", onUkReady);
@@ -886,7 +1038,15 @@ function snapshotSession() {
     baseCount: session.baseCount || session.questions.length,
     skipped: session.skipped || 0,
     answers: (session.answers || []).map((a) => ({ qid: a.qid, picked: a.picked, right: a.right })),
-    timeLeft: session.mode === "exam" ? session.timeLeft : null, savedAt: Date.now(),
+    // The interval ticks are throttled in background tabs, so session.timeLeft
+    // can be minutes behind the wall clock. Derive from the live end timestamp
+    // at write time when one exists; beginQuiz persists before endTs is set, so
+    // keep the stored value as the fallback for that one case.
+    timeLeft: session.mode === "exam"
+      ? (Number.isFinite(session.endTs) && session.endTs > 0
+        ? Core.examTimeLeftSecs(session.endTs, Date.now())
+        : session.timeLeft)
+      : null, savedAt: Date.now(),
   });
 }
 function persistSession() {
@@ -918,6 +1078,27 @@ function loadPendingResume() {
   if (r.ok) pendingResume = r.snapshot;
   else { try { store.removeItem(RESUME_KEY); } catch { /* ignore */ } }
 }
+/* persistSession() runs from recordAnswer BEFORE the quiz advances its index,
+ * so a snapshot can point at the question that was just answered. Advance past
+ * any answered question at or after the restored index. Count answers per qid
+ * so a requeued copy (Marathon / skip) is not mistaken for an answered one:
+ * one answer consumes one occurrence of that qid in the queue. */
+function resumeIndexAfterAnswers(qids, answers, i) {
+  const remaining = new Map();
+  for (const a of answers) remaining.set(a.qid, (remaining.get(a.qid) || 0) + 1);
+  const take = (qid) => {
+    const n = remaining.get(qid) || 0;
+    if (n <= 0) return false;
+    remaining.set(qid, n - 1);
+    return true;
+  };
+  // Answers recorded before the restored index belong to questions already
+  // passed. Consume those first so a later requeued copy survives.
+  for (let k = 0; k < i && k < qids.length; k++) take(qids[k]);
+  let j = i;
+  while (j < qids.length && take(qids[j])) j++;
+  return j;
+}
 function resumeSnapshot() {
   if (!pendingResume) return;
   const snap = pendingResume;
@@ -927,11 +1108,23 @@ function resumeSnapshot() {
   if (snap.official && snap.blueprintId && BLUEPRINTS[snap.blueprintId]) blueprint = BLUEPRINTS[snap.blueprintId];
   quizBackTarget = snap.backTo || "home";
   const restored = snap.answers.filter((a) => byId[a.qid]).map((a) => ({ qid: a.qid, picked: a.picked, right: !!a.right }));
+  // Don't replay a question that was already answered when the snapshot was
+  // written — answering it again would double-count stats, XP and streak.
+  const i = resumeIndexAfterAnswers(qs.map((q) => q.id), restored, Math.min(snap.i, qs.length - 1));
+  if (i >= qs.length) { clearResume(); return; }
+  // A saved mock must not regain the minutes spent away from the tab. The
+  // wall-clock gap between saving and resuming counts against the sitting; a
+  // snapshot old enough to have expired submits immediately with no answers
+  // added beyond the ones already recorded.
+  const savedLeft = snap.timeLeft != null ? snap.timeLeft : Core.timeLimitSecs(qs.length);
+  const remaining = snap.mode === "exam"
+    ? Core.resumeTimeLeftSecs(savedLeft, snap.savedAt, Date.now())
+    : undefined;
   session = {
     mode: snap.mode, label: snap.label, tag: snap.tag,
-    questions: qs, i: Math.min(snap.i, qs.length - 1), correct: restored.filter((a) => a.right).length,
+    questions: qs, i, correct: restored.filter((a) => a.right).length,
     answers: restored,
-    timeLeft: snap.mode === "exam" ? (snap.timeLeft != null ? snap.timeLeft : Core.timeLimitSecs(qs.length)) : undefined,
+    timeLeft: remaining,
     endTs: 0, timerId: null, marathon: !!snap.marathon,
     skipped: snap.skipped || 0,
     baseCount: snap.baseCount || qs.length,
@@ -939,6 +1132,7 @@ function resumeSnapshot() {
   };
   pendingResume = null;
   beginQuiz();
+  if (snap.mode === "exam" && remaining <= 0) finishSession(true);
 }
 function renderResumeBanner() {
   const host = document.getElementById("resumeBanner");
@@ -1263,6 +1457,9 @@ function beginQuiz() {
   $("btnQuit").textContent = session.mode === "exam" ? "Submit" : "End";
   if (session.mode === "exam") {
     clearInterval(session.timerId);
+    // The interval only drives redraws; the clock itself is wall-clock based,
+    // so a throttled background tab cannot stretch the sitting's time limit.
+    session.endTs = Date.now() + Math.max(0, session.timeLeft) * 1000;
     session.timerId = setInterval(tickTimer, 1000);
     renderTimer();
   }
@@ -1271,7 +1468,9 @@ function beginQuiz() {
 }
 let tickCount = 0;
 function tickTimer() {
-  session.timeLeft--;
+  session.timeLeft = Number.isFinite(session.endTs)
+    ? Core.examTimeLeftSecs(session.endTs, Date.now())
+    : Math.max(0, session.timeLeft - 1);
   renderTimer();
   if (++tickCount % 10 === 0) persistSession();
   if (session.timeLeft <= 0) finishSession(true);
@@ -1293,6 +1492,15 @@ function renderTimer() { if (QuizUI) QuizUI.renderTimer(); }
 function renderQuiz() { if (QuizUI) QuizUI.renderQuiz(); }
 
 function recordAnswer(q, right) {
+  if (!session || session.finished) return;
+  // The quiz UI pushes the answer entry immediately before calling us. Tag it
+  // with the index it was recorded at so a repeated call for the same question
+  // (a duplicate event or a stale resumed index) cannot double-count stats,
+  // XP or streak. A genuine re-attempt of a requeued question arrives as a new
+  // entry at a different index and is still recorded.
+  const entry = session.answers.length ? session.answers[session.answers.length - 1] : null;
+  if (entry && entry.qid === q.id && entry.recordedAt === session.i) return;
+  if (entry && entry.qid === q.id) entry.recordedAt = session.i;
   const now = Date.now();
   const s = state.qstats[q.id] || (state.qstats[q.id] = { seen: 0, correct: 0, wrong: 0 });
   s.seen++; right ? s.correct++ : s.wrong++;
@@ -1348,6 +1556,16 @@ function skipQuestion() {
 
 function nextQuestion() {
   if (!session.answeredCurrent) return;
+  // Leaving a flagged review restores the unanswered question the learner
+  // jumped from; the answer ledger and the timer are untouched.
+  if (session.reviewFrom != null) {
+    session.i = session.reviewFrom;
+    session.reviewFrom = null;
+    session.answeredCurrent = false;
+    persistSession();
+    renderQuiz();
+    return;
+  }
   session.answeredCurrent = false;
   session.i++;
   if (session.i >= session.questions.length) finishSession();
@@ -1418,7 +1636,8 @@ function finishSession(timedOut) {
     const passMark = bp ? bp.minCorrect / Math.max(1, bp.questionCount) : state.settings.passMark;
     const g = Core.gradeExam(correct, total, passMark);
     const pass = g.pass && (!bp || total === bp.questionCount);
-    state.exams.push({ date: Date.now(), label: session.label, pct: g.pct, correct, total, pass, durationSec: Core.timeLimitSecs(total) - Math.max(0, session.timeLeft || 0), official: !!bp, tag: session.tag || undefined });
+    const startLimitSecs = bp && bp.timeLimitMin ? bp.timeLimitMin * 60 : Core.timeLimitSecs(total);
+    state.exams.push({ date: Date.now(), label: session.label, pct: g.pct, correct, total, pass, durationSec: Core.elapsedExamSecs(startLimitSecs, session.timeLeft), official: !!bp, tag: session.tag || undefined });
     if (state.exams.length > Core.MAX_EXAM_HISTORY) state.exams = state.exams.slice(-Core.MAX_EXAM_HISTORY);
     save();
     checkProgressAchievements();
@@ -1469,6 +1688,26 @@ function finishSession(timedOut) {
   stopSpeaking();
 }
 function toggleFlag() { if (QuizUI) QuizUI.toggleFlag(); }
+/* Timed-mock flag review, adapted from the common exam pattern where a
+ * flagged question can be revisited before submission. Read-only by design:
+ * an exam answer is never recorded twice, and the timer keeps running. */
+function jumpToFlagged() {
+  if (!session || session.mode !== "exam" || session.reviewFrom != null) return;
+  const flagged = state.flagged || {};
+  const idx = session.questions.findIndex((q, i) => i < session.i && flagged[q.id]);
+  if (idx < 0) {
+    toast("No earlier flagged questions", "Flag one, then come back to it before you submit.", "flag");
+    return;
+  }
+  session.reviewFrom = session.i;
+  session.i = idx;
+  session.answeredCurrent = true;
+  renderQuiz();
+  const note = $("flagReviewNote");
+  if (note) note.hidden = false;
+  const next = $("btnNext");
+  if (next) { next.disabled = false; next.textContent = `Back to Q ${session.reviewFrom + 1}`; }
+}
 function openReport() { if (QuizUI) QuizUI.openReport(); }
 function saveReport() { if (QuizUI) QuizUI.saveReport(); }
 function cancelReport() { if (QuizUI) QuizUI.closeReport(); }
@@ -1518,8 +1757,15 @@ function hzStartGame() { if (HazardUI) HazardUI.start(); }
 
 /* ---------------- theme ---------------- */
 function applyTheme() {
+  const dark = state.settings.theme === "dark";
   document.documentElement.dataset.theme = state.settings.theme;
-  $("btnTheme").innerHTML = icon(state.settings.theme === "dark" ? "sun" : "moon", 17);
+  $("btnTheme").innerHTML = icon(dark ? "sun" : "moon", 17);
+  // The icon shows the mode you are switching TO, so the accessible name must
+  // say that too — the static "Toggle dark mode" contradicted the light-mode
+  // state after a toggle.
+  const label = dark ? "Switch to light mode" : "Switch to dark mode";
+  $("btnTheme").setAttribute("aria-label", label);
+  $("btnTheme").title = label;
 }
 
 /* ---------------- ONBOARDING ---------------- */
@@ -1561,7 +1807,7 @@ function initObStatePack() {
   sel.dataset.ready = "1";
   on(sel, "change", async (e) => {
     const prev = state.settings.statePack;
-    if (!(await switchPack(e.target.value))) { e.target.value = prev; return; }
+    if (!(await switchPackWithFeedback(sel, $("obNext")))) { e.target.value = prev; return; }
     const main = $("selStatePack");
     if (main) main.value = state.settings.statePack;
     renderStateFacts();
@@ -1632,6 +1878,14 @@ function showOnboarding() {
 }
 function obRender() {
   const steps = document.querySelectorAll(".ob-step");
+  // Name the selected exam in both the visible label and its accessible name.
+  // This changes copy only; the learner's entered date stays untouched.
+  const examName = (termsForPack(state.settings.statePack) || {}).examName || "knowledge test";
+  const dateLabel = `${examName.charAt(0).toUpperCase()}${examName.slice(1)} date`;
+  const dateLabelEl = $("obTestDateLabel");
+  if (dateLabelEl) dateLabelEl.textContent = dateLabel;
+  const dateInput = $("obTestDate");
+  if (dateInput) dateInput.setAttribute("aria-label", dateLabel);
   // First-run honesty is jurisdiction-aware: a GB learner's hazard section
   // is scored, not "bonus training" — derive the row from the module, the
   // same source the home card uses, so the two can never disagree.
@@ -1645,10 +1899,16 @@ function obRender() {
   /** @type {NodeListOf<HTMLElement>} */(steps).forEach(s => s.classList.toggle("on", +s.dataset.step === obStep));
   document.querySelectorAll("#obDots span").forEach((d, i) => d.classList.toggle("on", i === obStep));
   $("obNext").textContent = obStep >= 3 ? "Start studying" : obStep === 2 ? "Almost done" : "Next";
-  document.querySelectorAll("#obThemeDark, #obThemeLight").forEach(b =>
-    b.classList.toggle("sel", (b.id === "obThemeDark") === (state.settings.theme === "dark")));
-  document.querySelectorAll("#obTtsOn, #obTtsOff").forEach(b =>
-    b.classList.toggle("sel", (b.id === "obTtsOn") === !!state.settings.tts));
+  document.querySelectorAll("#obThemeDark, #obThemeLight").forEach(b => {
+    const selected = (b.id === "obThemeDark") === (state.settings.theme === "dark");
+    b.classList.toggle("sel", selected);
+    b.setAttribute("aria-pressed", String(selected));
+  });
+  document.querySelectorAll("#obTtsOn, #obTtsOff").forEach(b => {
+    const selected = (b.id === "obTtsOn") === !!state.settings.tts;
+    b.classList.toggle("sel", selected);
+    b.setAttribute("aria-pressed", String(selected));
+  });
 }
 async function finishOnboarding() {
   if (state.settings.statePack === "UK" && !Packs.ukLoaded()) {
@@ -1770,7 +2030,19 @@ function initRest() {
   initNetPill();
   scheduleReminder();
   maybeStreakRiskToast();
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { scheduleReminder(); maybeStreakRiskToast(); } });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    // A background tab's ticks are throttled: on return, resync a live exam
+    // against the wall clock and persist so a close cannot restore time that
+    // was really spent while the tab was hidden.
+    if (session && !session.finished && session.mode === "exam" &&
+        Number.isFinite(session.endTs) && session.endTs > 0) {
+      session.timeLeft = Core.examTimeLeftSecs(session.endTs, Date.now());
+      renderTimer();
+      persistSession();
+    }
+    scheduleReminder(); maybeStreakRiskToast();
+  });
 
   // read-aloud toggle
   on($("btnTTS"), "click", () => {
@@ -1799,10 +2071,17 @@ function initRest() {
       showView("guide");
       return;
     }
-    if (session && !session.finished && session.mode === "exam" &&
-        !confirm("Leave the exam? You can resume it later from Home.")) return;
+    const leavingExam = Boolean(session && !session.finished && session.mode === "exam");
+    if (leavingExam && !confirm("Leave the exam? You can resume it later from Home.")) return;
     if (session && !session.finished) persistSession();
     if (session && session.timerId) clearInterval(session.timerId);
+    if (leavingExam) {
+      // The confirm promised "resume later from Home". A still-live session
+      // would keep renderResumeBanner hidden, so release it and surface the
+      // snapshot just written as the resume entry point on Home.
+      session = null;
+      loadPendingResume();
+    }
     renderHome();
     showView(quizBackTarget || "home");
   });
@@ -1834,6 +2113,7 @@ function initRest() {
     e.returnValue = "";
   });
   on($("btnFlag"), "click", toggleFlag);
+  on($("btnFlagJump"), "click", jumpToFlagged);
   on($("btnReport"), "click", openReport);
   on($("btnReportSave"), "click", saveReport);
   on($("btnReportCancel"), "click", cancelReport);
@@ -1933,9 +2213,10 @@ function initRest() {
     void plan;
   });
 
-  // flashcards
+  // flashcards — pointer activation stays here; keyboard activation lives in
+  // the document-level handler so there is exactly one flip per key press (a
+  // second element-level keydown toggled twice and cancelled itself out).
   on($("flashcard"), "click", flipCard);
-  on($("flashcard"), "keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flipCard(); } });
   on($("btnFcPrev"), "click", () => fcMove(-1));
   on($("btnFcNext"), "click", () => fcMove(1));
   on($("btnFcYes"), "click", () => fcMark(true));
@@ -1945,7 +2226,6 @@ function initRest() {
 
   // settings
   on($("selPassMark"), "change", e => { state.settings.passMark = parseFloat(e.target.value); save(); });
-  on($("selExamLen"), "change", e => { state.settings.examLen = parseInt(e.target.value, 10); save(); });
   on($("chkFeedback"), "change", e => { state.settings.feedback = e.target.checked; save(); });
   on($("selDailyGoal"), "change", e => {
     state.settings.dailyGoal = Core.clampDailyGoal(parseInt(e.target.value, 10));
@@ -1973,7 +2253,7 @@ function initRest() {
   });
   on($("selStatePack"), "change", async e => {
     const prev = state.settings.statePack;
-    if (!(await switchPack(e.target.value))) { e.target.value = prev; return; }
+    if (!(await switchPackWithFeedback(e.target, $("btnSettingsDone"), $("statePackNote")))) { e.target.value = prev; return; }
     renderStateFacts();
     renderHome();
     const pack = Packs.STATE_PACKS[e.target.value] || Packs.STATE_PACKS.generic;
@@ -2048,11 +2328,13 @@ function initRest() {
       + "• Drive Log sessions and instructor notes\n"
       + "• research study participation\n\n"
       + "Export first if you want a copy.")) return;
-    const theme = state.settings.theme;
+    const { theme, statePack } = state.settings;
     state = Core.defaultState();
     // Preferences that must survive a wipe so the app still opens correctly;
-    // everything else in the previous state is deliberately dropped.
+    // everything else in the previous state is deliberately dropped. Losing
+    // the jurisdiction here would silently switch a GB learner to U.S. rules.
     state.settings.theme = theme;
+    state.settings.statePack = statePack;
     bank = Packs.filterBankForPack(ALL_QUESTIONS, state.settings.statePack);
     try { clearResume(); } catch { /* ignore */ }
     save(); renderStateFacts(); renderStats(); renderHome(); renderFlashcards();
@@ -2098,12 +2380,34 @@ function initRest() {
         const btns = /** @type {NodeListOf<HTMLElement>} */(document.querySelectorAll("#choices .choice"));
         const b = btns[parseInt(e.key, 10) - 1];
         if (b && !session.answeredCurrent) { b.classList.add("picked"); b.click(); }
-      } else if (e.key === "Enter") { if (!$("btnNext").disabled) nextQuestion(); }
-      else if (e.key.toLowerCase() === "f") toggleFlag();
-      else if (e.key.toLowerCase() === "r") openReport();
-      else if (e.key.toLowerCase() === "s" && session && session.mode === "practice") skipQuestion();
+      } else if (e.key === "Enter") {
+        // A focused link or control owns Enter: the feedback source (#fbSource)
+        // is a <a target=_blank> that becomes focusable after answering, and
+        // hijacking Enter there stole the citation link. Native activation
+        // handles these, as it does for the flashcard buttons below.
+        if (t && t.closest && t.closest('a,button,[role="button"],select')) return;
+        if (!$("btnNext").disabled) nextQuestion();
+      }
+      else if (e.key.toLowerCase() === "f" || e.key.toLowerCase() === "r" || e.key.toLowerCase() === "s") {
+        // A focused control owns these letters, as it owns Enter above and
+        // Space in the flashcard/Commute views. Without this guard, typing in
+        // the report note's sibling controls or pressing a focused button's
+        // letter fired a global shortcut instead of the native action. Letter
+        // keys on the card itself still drive the documented shortcuts.
+        if (t && t.closest && t.closest('a,button,[role="button"],select,textarea,input')) return;
+        const key = e.key.toLowerCase();
+        if (key === "f") toggleFlag();
+        else if (key === "r") openReport();
+        else if (key === "s" && session && session.mode === "practice") skipQuestion();
+      }
     } else if (active.id === "view-flashcards") {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flipCard(); }
+      if (e.key === "Enter" || e.key === " ") {
+        // A focused button owns Enter/Space: hijacking it here prevented
+        // Shuffle, Reset, Next, Know It and Still Learning from working by
+        // keyboard. The card itself is a div, so it still flips here.
+        if (t && t.closest && t.closest("button")) return;
+        e.preventDefault(); flipCard();
+      }
       else if (e.key === "ArrowRight") fcMove(1);
       else if (e.key === "ArrowLeft") fcMove(-1);
       else if (e.key.toLowerCase() === "k") fcMark(true);
@@ -2111,7 +2415,13 @@ function initRest() {
     } else if (active.id === "view-commute" && CommuteUI) {
       // Hands-free extras for people listening with the phone in a mount:
       // Space play/pause, arrows to skip, Escape to stop.
-      if (e.key === " " || e.key === "Spacebar") { e.preventDefault(); CommuteUI.toggle(); }
+      if (e.key === " " || e.key === "Spacebar") {
+        // A focused control owns Space (native activation). Hijacking it here
+        // made Back/Next and every other button in Commute unclickable by
+        // keyboard — the same guard the quiz and flashcard views already use.
+        if (t && t.closest && t.closest('a,button,[role="button"],select')) return;
+        e.preventDefault(); CommuteUI.toggle();
+      }
       else if (e.key === "ArrowRight") { e.preventDefault(); CommuteUI.next(); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); CommuteUI.prev(); }
       else if (e.key === "Escape") CommuteUI.stop();
@@ -2184,7 +2494,6 @@ function initStatePackSelect() {
 // state, so there is nothing to persist, export or erase.
 let guideQuery = "";
 let guideFinderBound = false;
-let guideFinderLast = { questions: [], signs: [] };
 /* The finder previews a handful of matches; the rest stay one click away. A
  * cap that is not named reads as "only 12 questions match" when 161 do — the
  * count is always the real total, and every match is reachable. */
@@ -2202,11 +2511,10 @@ function renderGuideFinder() {
   if (!input || !meta || !host) return;
   if (document.activeElement !== input && input.value !== guideQuery) input.value = guideQuery;
   const q = guideQuery.trim();
-  if (q.length < 2) { meta.hidden = true; host.replaceChildren(); guideFinderLast = { questions: [], signs: [] }; return; }
+  if (q.length < 2) { meta.hidden = true; host.replaceChildren(); return; }
   const labelFor = (k) => (Coach && Coach.conceptLabel ? Coach.conceptLabel(k) : k);
   const questions = Core.searchBank(bank, q, { labelFor, limit: 200 });
   const signs = Core.searchSigns(typeof SIGNS !== "undefined" ? SIGNS : {}, q, { limit: 100 });
-  guideFinderLast = { questions, signs };
   meta.hidden = false;
   if (!questions.length && !signs.length) {
     meta.textContent = `No matches for “${q}” in this jurisdiction's bank — try a shorter word like “overtake”, “signal” or “limit”.`;

@@ -42,7 +42,8 @@
    * Today Plan card, which states the question count, the reason behind it
    * and carries the one primary action. */
   function renderReadinessPanel() {
-    const { Core, getState, CATEGORIES, catQ, readiness, predictionCalibrationSamples, buildCalibrationCurve, CALIBRATION_CONTEXT } = ctx;
+    const { Core, getState, getBank, CATEGORIES, catQ, readiness, startPractice, shuffle,
+      predictionCalibrationSamples, buildCalibrationCurve, CALIBRATION_CONTEXT } = ctx;
     const host = $("readinessPanel");
     if (!host) return;
     host.hidden = false;
@@ -102,33 +103,60 @@
 
     const items = [];
     strong.forEach((t) => items.push(`<li class="rp-strong"><span class="rp-glyph">✓</span> Strong: ${t.name.toLowerCase()}</li>`));
-    risk.forEach((t) => items.push(`<li class="rp-risk"><span class="rp-glyph">△</span> Risk: ${t.name.toLowerCase()}</li>`));
+    /* A named weak area is only useful if the learner can act on it here. Each
+     * risk topic carries a Revisit control into a real practice set of that
+     * topic's questions — the same startPractice entry point the topic grid
+     * uses, with the topic carried through as the set label. */
+    risk.forEach((t) => items.push(`<li class="rp-risk"><span class="rp-glyph">△</span> <span>Risk: ${t.name.toLowerCase()}</span>`
+      + `<button type="button" class="rp-drill" data-topic="${t.id}">Revisit</button></li>`));
     if (!items.length) items.push('<li class="muted">Answer a few questions and your strong/risk areas will appear here.</li>');
-    $("rpList").innerHTML = items.join("");
+    const list = $("rpList");
+    list.innerHTML = items.join("");
+    list.querySelectorAll(".rp-drill").forEach((btn) => {
+      on(btn, "click", () => {
+        const id = btn.getAttribute("data-topic");
+        const qs = catQ(id);
+        if (!qs.length) return;
+        const name = (CATEGORIES[id] || {}).name || id;
+        startPractice(shuffle(qs).slice(0, 10), `${name} — revisit`, "home");
+      });
+    });
+
+    // Explicit, honest completion criteria from the same measured state. No
+    // invented pass threshold: the bands and mastery cuts are the engine's own.
+    const bank = getBank();
+    const seenCount = bank.filter((q) => state.qstats[q.id] && state.qstats[q.id].seen > 0).length;
+    const recent = (state.exams || []).slice(-3);
+    const mockAvg = recent.length
+      ? recent.reduce((sum, e) => sum + e.pct, 0) / recent.length * 100
+      : null;
+    const criteria = Core.readinessCriteria({
+      bankSize: bank.length, seenCount, strongCount: strong.length, riskCount: risk.length,
+      readinessPct: theoryPct, hasEvidence: evidence, mockAvgPct: mockAvg,
+    });
+    const criteriaList = $("rpCriteriaList");
+    if (criteriaList) criteriaList.innerHTML = criteria.lines
+      .map((line) => `<li>${line}</li>`).join("");
+    const criteriaNote = $("rpCriteriaDisclaimer");
+    if (criteriaNote) criteriaNote.textContent = criteria.disclaimer;
   }
 
   /** The Today Plan card: the coach's single ranked recommendation. */
   function renderPlan() {
-    const { Core, Coach, Evidence, getState, getBank, CATEGORIES, todayStr, validTestDate, hazardInfoForPack, hazardScenarioCount, checkProgressAchievements, levelFor } = ctx;
+    const { Core, Coach, Evidence, getState, getBank, CATEGORIES, todayStr, validTestDate, hazardInfoForPack, checkProgressAchievements, levelFor } = ctx;
     const state = getState();
     const bank = getBank();
 
     const passedMock = state.exams.some((e) => e.pass);
     const TERMS = ctx.termsForPack();
-    $("heroSub").textContent = state.answered === 0
-      ? `Study a little every day and walk into your ${TERMS.agencyShort} with confidence.`
-      : passedMock
-        ? "You've passed a practice mock exam — keep drilling to stay sharp."
-        : "Keep going — review your weak spots and drill the questions you missed.";
+    $("heroSub").textContent = Core.heroSubLine(TERMS, { answered: state.answered, passedMock });
 
     const lv = levelFor(state.xp);
     $("heroLvl").textContent = state.answered ? `Level ${lv.lvl} · ${state.xp} XP` : "";
     const HAZARD_INFO = hazardInfoForPack();
-    const hazardTag = HAZARD_INFO.includedInExam
-      ? "core section of your theory test (real test: 14 clips, 44/75)"
-      : "bonus training — not part of most U.S. knowledge exams";
+    const hazardTag = Core.hazardTagLine(HAZARD_INFO);
     $("hazardBestLabel").textContent = state.hazardBest
-      ? `Best score: ${state.hazardBest}/${hazardScenarioCount() * 5} — ${hazardTag}`
+      ? `Best score: ${state.hazardBest} pts · ${hazardTag}`
       : `Spot developing hazards early (${hazardTag})`;
     checkProgressAchievements();
 

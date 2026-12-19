@@ -1,0 +1,5 @@
+# The /api/ tree is the optional private sync backend (no-store responses);
+# it is not public content and should never be crawled or indexed.
+User-agent: *
+Disallow: /api/
+Allow: /

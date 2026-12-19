@@ -151,7 +151,10 @@ function conceptEvidence(conceptQuestions, qstats, nowMs) {
       if (Array.isArray(st.retrievalDays)) {
         for (const d of st.retrievalDays) rightDays.add(d);
       }
-      if (st.lastSeen) rightDays.add(new Date(st.lastSeen).toISOString().slice(0, 10));
+      // Same LOCAL calendar as Core.noteRetrieval and the streak/daily counters.
+      // Mixing the UTC day of lastSeen into this set could double-count (or, in
+      // a negative-offset zone, mis-count) retrieval days and corrupt the gates.
+      if (st.lastSeen) rightDays.add(MasteryCore ? MasteryCore.localDay(st.lastSeen) : new Date(st.lastSeen).toISOString().slice(0, 10));
       lastRight = Math.max(lastRight, st.lastSeen || 0);
     }
     // spaced retention evidence: a review that came due and then got a right
@@ -213,14 +216,20 @@ function conceptState(questions, qstats, misconceptionEntry, nowMs) {
   const accStrong = cap.canShowTransfer ? 0.9 : 0.95;
   const retrievalNeeded = cap.canShowTransfer ? MIN_RETRIEVAL_DAYS : MIN_RETRIEVAL_DAYS + 1;
 
+  // Spaced retention is a named mastery signal, not decoration: a state above
+  // "learning" requires at least one scheduled review that came due and was
+  // answered cleanly (conceptEvidence.retentionPassed). Strong/secure must be
+  // proved across time, not just accumulated in one burst of correct answers.
   let state;
   if (ev.accuracy >= accStrong && ev.variants >= attainable(variantsNeededStrong, cap.variantsCapable) &&
       ev.forms >= attainable(formsNeededStrong, cap.formsCapable) &&
-      ev.retrievalDays >= retrievalNeeded && freshEnough && clean && fluent && !activeMis) {
+      ev.retrievalDays >= retrievalNeeded && freshEnough && clean && fluent && !activeMis &&
+      ev.retentionPassed >= 1) {
     state = "strong";
   } else if (ev.accuracy >= accSecure && ev.variants >= attainable(variantsNeeded, cap.variantsCapable) &&
              (ev.forms >= attainable(formsNeeded, cap.formsCapable)) && clean && freshEnough &&
-             ev.retrievalDays >= MIN_RETRIEVAL_DAYS && !activeMis) {
+             ev.retrievalDays >= MIN_RETRIEVAL_DAYS && !activeMis &&
+             ev.retentionPassed >= 1) {
     state = "secure";
   } else if (ev.attempts >= 1 && ev.correct > 0) {
     state = "learning";

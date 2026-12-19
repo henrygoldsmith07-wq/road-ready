@@ -28,6 +28,11 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const DAY = Core.DAY_MS;
+// A scheduled review that came due recently and was answered cleanly — the
+// documented "spaced retention" signal required for secure/strong. The due is
+// kept just inside one day of the test clock so schedDue reports "now" (no
+// 'needs-review' overlay) while conceptEvidence.retentionPassed increments.
+const passedReview = (now) => ({ due: now - 12 * 3600 * 1000, ef: 2.5, interval: 6, reps: 2 });
 const GB_QUESTIONS = UK.questions;
 const GB_HP = Jur.JURISDICTIONS.uk.hazardPerception;
 const US_HP = Jur.JURISDICTIONS.us.hazardPerception;
@@ -161,6 +166,9 @@ describe("mastery states are reachable for single-question concepts", () => {
       if (mutate) mutate(st, d, t);
       else { st.seen++; st.correct++; st.lastSeen = t; Core.noteRetrieval(st, true, t); }
     }
+    // These fixtures intend secure/strong, so they must carry the documented
+    // spaced-retention signal too: a review that came due and was passed.
+    st.sched = passedReview(Date.UTC(2026, 0, 8));
     return { solo: st };
   }
 
@@ -183,6 +191,22 @@ describe("mastery states are reachable for single-question concepts", () => {
     // "learning" forever. In the GB bank that was 351 of 359 concepts.
     const r = Mastery.conceptState([one], soloStats(5), null, Date.UTC(2026, 0, 8));
     expect(r.state).toBe("strong");
+  });
+
+  it("a passed due review is required even for a narrow concept", () => {
+    // Same multi-day, clean, fluent single-question evidence: without a due
+    // review that was passed, the concept stays below secure/strong; with it,
+    // the identical evidence reaches strong.
+    const withReview = Mastery.conceptState([one], soloStats(5), null, Date.UTC(2026, 0, 8));
+    expect(withReview.evidence.retentionPassed).toBe(1);
+    expect(withReview.state).toBe("strong");
+
+    const stats = soloStats(5);
+    delete stats.solo.sched;
+    const withoutReview = Mastery.conceptState([one], stats, null, Date.UTC(2026, 0, 8));
+    expect(withoutReview.evidence.retentionPassed).toBe(0);
+    expect(["secure", "strong"]).not.toContain(withoutReview.state);
+    expect(withoutReview.state).toBe("learning");
   });
 
   it("a single day is still NOT enough, however many attempts", () => {
@@ -211,7 +235,7 @@ describe("mastery states are reachable for single-question concepts", () => {
       { ...one, id: "b", form: "scenario" },
       { ...one, id: "c", form: "diagram" },
     ];
-    const stats = { a: { seen: 6, correct: 6, wrong: 0, lastSeen: Date.UTC(2026, 0, 5) } };
+    const stats = { a: { seen: 6, correct: 6, wrong: 0, lastSeen: Date.UTC(2026, 0, 5), sched: passedReview(Date.UTC(2026, 0, 8)) } };
     const r = Mastery.conceptState(wide, stats, null, Date.UTC(2026, 0, 8));
     expect(r.state).not.toBe("strong");
   });
@@ -219,16 +243,19 @@ describe("mastery states are reachable for single-question concepts", () => {
   it("a perfect learner is no longer told they are still Learning on most of the GB bank", () => {
     // End-to-end proof against the real bank: the original symptom.
     const stats = {};
+    const now = Date.UTC(2026, 0, 8);
     for (let d = 0; d < 5; d++) {
       for (const q of GB_QUESTIONS) {
         const t = Date.UTC(2026, 0, 1) + d * DAY;
         const st = stats[q.id] || { seen: 0, correct: 0, wrong: 0, fastWrong: 0, slowRight: 0, lastSeen: 0 };
         st.seen++; st.correct++; st.lastSeen = t;
         Core.noteRetrieval(st, true, t);
+        // A perfect learner also returns for scheduled reviews: without this
+        // no concept can clear the documented spaced-retention gate.
+        st.sched = passedReview(now);
         stats[q.id] = st;
       }
     }
-    const now = Date.UTC(2026, 0, 8);
     const rows = Mastery.conceptMap(GB_QUESTIONS, stats, {}, now);
     const learning = rows.filter((r) => r.state === "learning").length;
     expect(learning / rows.length).toBeLessThan(0.05);
@@ -259,6 +286,37 @@ describe("retrieval days are recorded per question", () => {
       Core.noteRetrieval(st, true, Date.UTC(2026, 0, 1) + i * DAY);
     }
     expect(st.retrievalDays.length).toBe(Core.MAX_RETRIEVAL_DAYS);
+  });
+
+  it("counts consecutive LOCAL days, even when they share a UTC day", () => {
+    // The defect: noteRetrieval used the UTC day and mastery added the UTC day
+    // of lastSeen, so a 23:30 answer and the next day's 00:30 answer (both in a
+    // negative-offset zone) collapsed into a single retrieval day and no narrow
+    // concept could ever clear its multi-day gate.
+    const originalTz = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles"; // UTC-8
+    try {
+      const times = [
+        new Date(2026, 0, 1, 23, 30), // local 2026-01-01, UTC 2026-01-02
+        new Date(2026, 0, 2, 0, 30),  // local 2026-01-02, UTC 2026-01-02
+        new Date(2026, 0, 3, 0, 30),  // local 2026-01-03, UTC 2026-01-03
+      ];
+      expect(new Date(times[0]).toISOString().slice(0, 10)).toBe(new Date(times[1]).toISOString().slice(0, 10));
+
+      const st = { seen: 3, correct: 3, wrong: 0 };
+      for (const t of times) { st.lastSeen = t.getTime(); Core.noteRetrieval(st, true, t.getTime()); }
+      st.sched = passedReview(Date.UTC(2026, 0, 4));
+      expect(st.retrievalDays).toEqual(["2026-01-01", "2026-01-02", "2026-01-03"]);
+
+      const one = { id: "solo", cat: "signs", concept: "solo-concept", form: "recall", choices: ["a", "b"], a: 0, why: "because" };
+      const stats = { solo: st };
+      expect(Mastery.conceptEvidence([one], stats, Date.UTC(2026, 0, 4)).retrievalDays).toBe(3);
+      // The gate is now reachable from these local days alone.
+      expect(Mastery.conceptState([one], stats, null, Date.UTC(2026, 0, 4)).state).toBe("strong");
+    } finally {
+      if (originalTz === undefined) delete process.env.TZ;
+      else process.env.TZ = originalTz;
+    }
   });
 });
 
@@ -304,6 +362,27 @@ describe("hazard perception enters the plan where the exam scores it", () => {
     expect(rec).toBeTruthy();
     expect(rec.hazardCategories).toContain("cyclists");
     expect(rec.why.join(" ")).toMatch(/weakest hazard type/i);
+  });
+
+  it("describes an early click as too early, never as detected late", () => {
+    const cyclist = Scenarios.scenarios.find((s) => s.category === "cyclists");
+    const other = Scenarios.scenarios.find((s) => s.category === "children");
+    const diagnose = (band, pts) => {
+      const hazardLog = [];
+      for (let i = 0; i < 6; i++) hazardLog.push({ scenario: cyclist.name, band, pts });
+      for (let i = 0; i < 6; i++) hazardLog.push({ scenario: other.name, band: "instant", pts: 5 });
+      return Coach.hazardDiagnosis({ hazardPerception: GB_HP, hazardLog, hazardCategoryOf: catOf, hazardCategoryLabel: labelOf });
+    };
+    const early = diagnose("early", 0);
+    expect(early.weak).toHaveLength(1);
+    const earlyLine = early.describeWeak(early.weak[0]);
+    expect(earlyLine).toMatch(/clicked too early/);
+    expect(earlyLine).not.toMatch(/detected late/);
+
+    const late = diagnose("late", 1);
+    const lateLine = late.describeWeak(late.weak[0]);
+    expect(lateLine).toMatch(/detected late/);
+    expect(lateLine).not.toMatch(/clicked too early/);
   });
 
   it("is NEVER recommended where the exam does not score hazard perception", () => {

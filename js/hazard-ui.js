@@ -338,7 +338,7 @@
       <div class="ov-inner">
         <span class="ov-ico">${ctx.icon("eye", 34)}</span>
         <h2>${simTitle ? esc(simTitle) : "Hazard identification training"}</h2>
-        ${simBody ? `<p>${simBody}</p>` : ""}
+        ${simBody ? `<p>${esc(simBody)}</p>` : ""}
         <p>${run.session.length} original scenarios. One developing hazard each.<br>Tap <b>SLOW</b> — or press <b>Space</b> — as soon as the hazard starts to develop.</p>
         <p class="ov-dim">5 points for instant recognition, down to 1. Too early or too late scores 0${best}.</p>
         <button class="btn primary" id="hzGo">Start</button>

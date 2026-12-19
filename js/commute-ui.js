@@ -147,7 +147,7 @@
       const b = document.createElement("button");
       b.type = "button";
       b.className = "card commute-item" + (i === idx ? " active" : "");
-      if (i === idx && playing) b.setAttribute("aria-current", "true");
+      if (i === idx) b.setAttribute("aria-current", "true");
       b.setAttribute("aria-label", `Play rule ${i + 1} of ${list.length}: ${q.q}`);
       const t = document.createElement("div");
       t.className = "ri-q";

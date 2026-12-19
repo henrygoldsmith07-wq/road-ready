@@ -15,6 +15,12 @@ function conceptQs() {
   return [q("c1", "c-one", "recall"), q("c2", "c-one", "scenario"), q("c3", "c-one", "diagram"), q("c4", "c-one", "recall")];
 }
 
+// A scheduled review that came due recently and was answered cleanly — the
+// documented "spaced retention" signal required for secure/strong. The due is
+// just inside one day of NOW so schedDue reports "now" (no 'needs-review'
+// overlay) while conceptEvidence.retentionPassed increments.
+const passedReview = () => ({ due: NOW - 12 * 3600 * 1000, ef: 2.5, interval: 6, reps: 2 });
+
 describe("concept mastery states (robustness, not repeat answers)", () => {
   it("a never-attempted concept is unseen", () => {
     const r = Mastery.conceptState(conceptQs(), {});
@@ -30,7 +36,7 @@ describe("concept mastery states (robustness, not repeat answers)", () => {
   it("five near-identical answers on ONE question do not earn strong", () => {
     // Same question repeated: 1 variant, 1 form — transfer credit is missing.
     const r = Mastery.conceptState(conceptQs(), {
-      c1: { seen: 6, correct: 6, wrong: 0, lastSeen: NOW - DAY },
+      c1: { seen: 6, correct: 6, wrong: 0, lastSeen: NOW - DAY, sched: passedReview() },
     }, null, NOW);
     expect(["learning", "secure"]).toContain(r.state);
     expect(r.state).not.toBe("strong");
@@ -38,7 +44,7 @@ describe("concept mastery states (robustness, not repeat answers)", () => {
 
   it("transfer across question forms and variants earns secure or better", () => {
     const r = Mastery.conceptState(conceptQs(), {
-      c1: { seen: 3, correct: 3, wrong: 0, lastSeen: NOW - DAY },
+      c1: { seen: 3, correct: 3, wrong: 0, lastSeen: NOW - DAY, sched: passedReview() },
       c2: { seen: 3, correct: 3, wrong: 0, lastSeen: NOW - 2 * DAY },
       c3: { seen: 3, correct: 3, wrong: 0, lastSeen: NOW - 3 * DAY },
     }, null, NOW);
@@ -50,7 +56,7 @@ describe("concept mastery states (robustness, not repeat answers)", () => {
 
   it("same evidence with only ONE question form stays below secure", () => {
     const r = Mastery.conceptState(conceptQs(), {
-      c1: { seen: 6, correct: 6, wrong: 0, lastSeen: NOW - DAY },
+      c1: { seen: 6, correct: 6, wrong: 0, lastSeen: NOW - DAY, sched: passedReview() },
     }, null, NOW);
     expect(["seen", "learning"]).toContain(r.state);
   });
@@ -58,7 +64,7 @@ describe("concept mastery states (robustness, not repeat answers)", () => {
   it("strong requires multiple retrieval days, 3 forms, and fluency", () => {
     const day = (n) => NOW - n * DAY;
     const r = Mastery.conceptState(conceptQs(), {
-      c1: { seen: 4, correct: 4, wrong: 0, lastSeen: day(1) },
+      c1: { seen: 4, correct: 4, wrong: 0, lastSeen: day(1), sched: passedReview() },
       c2: { seen: 4, correct: 4, wrong: 0, lastSeen: day(2) },
       c3: { seen: 4, correct: 4, wrong: 0, lastSeen: day(3) },
       c4: { seen: 4, correct: 4, wrong: 0, lastSeen: day(1) },
@@ -66,10 +72,59 @@ describe("concept mastery states (robustness, not repeat answers)", () => {
     expect(r.state).toBe("strong");
   });
 
-  it("an active recurring misconception overrides even strong evidence", () => {
+  it("strong-level evidence WITHOUT a passed due review stays below secure", () => {
+    // Every other signal is present (accuracy, 4 variants, 3 forms, 3
+    // retrieval days, fluency, clean history) — only the documented spaced
+    // retention signal is missing. It must not reach secure/strong.
     const day = (n) => NOW - n * DAY;
     const r = Mastery.conceptState(conceptQs(), {
       c1: { seen: 4, correct: 4, wrong: 0, lastSeen: day(1) },
+      c2: { seen: 4, correct: 4, wrong: 0, lastSeen: day(2) },
+      c3: { seen: 4, correct: 4, wrong: 0, lastSeen: day(3) },
+      c4: { seen: 4, correct: 4, wrong: 0, lastSeen: day(1) },
+    }, null, NOW);
+    expect(r.evidence.retentionPassed).toBe(0);
+    expect(r.state).toBe("learning");
+  });
+
+  it("the SAME strong-level evidence WITH a passed due review reaches strong", () => {
+    const day = (n) => NOW - n * DAY;
+    const r = Mastery.conceptState(conceptQs(), {
+      c1: { seen: 4, correct: 4, wrong: 0, lastSeen: day(1), sched: passedReview() },
+      c2: { seen: 4, correct: 4, wrong: 0, lastSeen: day(2) },
+      c3: { seen: 4, correct: 4, wrong: 0, lastSeen: day(3) },
+      c4: { seen: 4, correct: 4, wrong: 0, lastSeen: day(1) },
+    }, null, NOW);
+    expect(r.evidence.retentionPassed).toBe(1);
+    expect(r.state).toBe("strong");
+  });
+
+  it("secure-level evidence WITHOUT a passed due review stays learning", () => {
+    // 2 variants / 2 forms / 2 retrieval days at 0.75 accuracy clears every
+    // secure gate except the retention signal.
+    const day = (n) => NOW - n * DAY;
+    const r = Mastery.conceptState(conceptQs(), {
+      c1: { seen: 4, correct: 3, wrong: 1, lastSeen: day(1) },
+      c2: { seen: 4, correct: 3, wrong: 1, lastSeen: day(2) },
+    }, null, NOW);
+    expect(r.evidence.retentionPassed).toBe(0);
+    expect(r.state).toBe("learning");
+  });
+
+  it("the SAME secure-level evidence WITH a passed due review reaches secure", () => {
+    const day = (n) => NOW - n * DAY;
+    const r = Mastery.conceptState(conceptQs(), {
+      c1: { seen: 4, correct: 3, wrong: 1, lastSeen: day(1), sched: passedReview() },
+      c2: { seen: 4, correct: 3, wrong: 1, lastSeen: day(2) },
+    }, null, NOW);
+    expect(r.evidence.retentionPassed).toBe(1);
+    expect(r.state).toBe("secure");
+  });
+
+  it("an active recurring misconception overrides even strong evidence", () => {
+    const day = (n) => NOW - n * DAY;
+    const r = Mastery.conceptState(conceptQs(), {
+      c1: { seen: 4, correct: 4, wrong: 0, lastSeen: day(1), sched: passedReview() },
       c2: { seen: 4, correct: 4, wrong: 0, lastSeen: day(2) },
       c3: { seen: 4, correct: 4, wrong: 0, lastSeen: day(3) },
       c4: { seen: 4, correct: 4, wrong: 0, lastSeen: day(1) },
@@ -89,7 +144,7 @@ describe("concept mastery states (robustness, not repeat answers)", () => {
   it("slow-but-right evidence blocks strong (fluency is part of mastery)", () => {
     const day = (n) => NOW - n * DAY;
     const r = Mastery.conceptState(conceptQs(), {
-      c1: { seen: 4, correct: 4, wrong: 0, slowRight: 3, lastSeen: day(1) },
+      c1: { seen: 4, correct: 4, wrong: 0, slowRight: 3, lastSeen: day(1), sched: passedReview() },
       c2: { seen: 4, correct: 4, wrong: 0, slowRight: 3, lastSeen: day(2) },
       c3: { seen: 4, correct: 4, wrong: 0, lastSeen: day(3) },
       c4: { seen: 4, correct: 4, wrong: 0, lastSeen: day(1) },
@@ -106,7 +161,7 @@ describe("concept mastery states (robustness, not repeat answers)", () => {
     const rows = Mastery.conceptMap(bank, {
       a1: { seen: 3, correct: 0, wrong: 3 },
       b1: { seen: 3, correct: 3, wrong: 0, sched: { due: NOW - 2 * DAY, ef: 2.5, interval: 6, reps: 2 } },
-      c1x: { seen: 3, correct: 3, wrong: 0, lastSeen: NOW - DAY },
+      c1x: { seen: 3, correct: 3, wrong: 0, lastSeen: NOW - DAY, sched: passedReview() },
       c2x: { seen: 3, correct: 3, wrong: 0, lastSeen: NOW - 2 * DAY },
       c3x: { seen: 3, correct: 3, wrong: 0, lastSeen: NOW - 3 * DAY },
     }, { mis: { errors: 2, repairedAt: null } }, NOW);
@@ -381,6 +436,15 @@ describe("hazard phases", () => {
     expect(rows[0].category).toBe("concealed");
     expect(rows[0].rate).toBeLessThan(rows[1].rate);
   });
+
+  it("keeps early clicks distinct from late detections in the roll-up", () => {
+    const rows = Core.hazardCategorySkill([
+      { scenario: "a", pts: 0, outcome: "early", anticipation: "reactive" },
+      { scenario: "a", pts: 1, outcome: "late", anticipation: "reactive" },
+    ], () => "concealed");
+    expect(rows[0].early).toBe(1);
+    expect(rows[0].late).toBe(1);
+  });
 });
 
 describe("evidence-aware coach ranking (cooldowns and escalation)", () => {
@@ -482,7 +546,7 @@ describe("thin-concept next actions (no impossible transfer asks)", () => {
     const bank = thinQs();
     const day = (n) => NOW - n * DAY;
     const r = Mastery.conceptState(bank, {
-      t1: { seen: 6, correct: 6, wrong: 0, lastSeen: day(1), retrievalDays: ["2026-10-01", "2026-09-30", "2026-09-29"] },
+      t1: { seen: 6, correct: 6, wrong: 0, lastSeen: day(1), retrievalDays: ["2026-10-01", "2026-09-30", "2026-09-29"], sched: passedReview() },
     }, null, NOW);
     const action = Mastery.nextActionFor(r, null);
     expect(action.label).not.toMatch(/more variations/i);

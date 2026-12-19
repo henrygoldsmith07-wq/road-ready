@@ -8,11 +8,38 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
+/* Wait for the settled, ready DOM rather than guessing a duration: mid-transition
+   colors are not the colors users rest on. This is the same app-ready + forced
+   reflow + double-frame flush freshApp uses at load, applied after interactions. */
 async function scan(page) {
-  // Give the renderer a beat after interactions before sampling colors.
-  await page.waitForTimeout(150);
+  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
+  await page.evaluate(() => {
+    void document.body.offsetWidth; // reflow
+    return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
   const results = await new AxeBuilder({ page }).analyze();
   return results.violations.filter((v) => ["critical", "serious"].includes(v.impact));
+}
+
+/* Deterministic first-run gate. Sampling `isVisible()` once can race the first
+   paint and leave the modal covering the app. Wait until the layer settles into
+   one of two stable states — hidden (returning learner) or its Skip button
+   visible (first run) — then dismiss it if it is present. */
+async function dismissOnboarding(page) {
+  // data-app-ready is set after the app has committed the first-run state
+  // (showOnboarding()/the hidden branch run just before it), so this rules out
+  // the transient pre-paint `hidden` state a raw isVisible() can sample.
+  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
+  const onboarding = page.locator("#onboarding");
+  const skip = page.locator("#obSkip");
+  await Promise.race([
+    onboarding.waitFor({ state: "hidden" }),
+    skip.waitFor({ state: "visible" }),
+  ]);
+  if (await onboarding.isVisible()) {
+    await skip.click();
+    await onboarding.waitFor({ state: "hidden" });
+  }
 }
 
 async function freshApp(page, theme) {
@@ -24,7 +51,7 @@ async function freshApp(page, theme) {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
-  if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+  await dismissOnboarding(page);
   // Switch themes through the real toggle: applyTheme is synchronous, so the
   // DOM attributes and CSS custom properties are consistent before scanning.
   // (Seeding localStorage races the first paint on WebKit and samples colors
@@ -33,6 +60,23 @@ async function freshApp(page, theme) {
     await page.locator("#btnTheme").click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   }
+  // WebKit updates the data-theme attribute before it recalculates custom
+  // properties, and individual descendants can settle later than <body>. Axe
+  // samples computed colours, so wait for every element it audits to agree.
+  const text = theme === "light" ? "rgb(16, 16, 18)" : "rgb(244, 244, 245)";
+  const bg = theme === "light" ? "rgb(250, 250, 250)" : "rgb(11, 11, 13)";
+  await expect.poll(() => page.evaluate(() => {
+    const color = (selector) => {
+      const el = document.querySelector(selector);
+      return el ? window.getComputedStyle(el).color : null;
+    };
+    return {
+      bg: window.getComputedStyle(document.body).backgroundColor,
+      body: color("body"),
+      brand: color(".brand-name"),
+      greeting: color("#greeting"),
+    };
+  }), { timeout: 15000 }).toEqual({ bg, body: text, brand: text, greeting: text });
   // WebKit can report stale compositing layers to axe right after a reload.
   // Force a full style/layout flush plus an extra frame before scanning.
   await page.evaluate(() => {

@@ -205,7 +205,7 @@
       const del = document.createElement("button");
       del.className = "btn ghost pl-del";
       del.dataset.i = String(realIdx);
-      del.setAttribute("aria-label", "Delete session");
+      del.setAttribute("aria-label", `Delete session from ${d}`);
       del.textContent = "Delete";
       li.append(head, meta, del);
       hist.appendChild(li);

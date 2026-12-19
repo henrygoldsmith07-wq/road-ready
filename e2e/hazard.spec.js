@@ -7,6 +7,23 @@ async function freshApp(page) {
   await expect(page.locator("#app")).toBeVisible();  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
 }
 
+/* A one-shot isVisible() can sample the first-run card before it is revealed,
+ * leaving the app inert and every later click failing. Wait until the layer
+ * settles into one of two stable states, then dismiss it if present. */
+async function dismissOnboarding(page) {
+  await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
+  const onboarding = page.locator("#onboarding");
+  const skip = page.locator("#obSkip");
+  await Promise.race([
+    onboarding.waitFor({ state: "hidden" }),
+    skip.waitFor({ state: "visible" }),
+  ]);
+  if (await onboarding.isVisible()) {
+    await skip.click();
+    await onboarding.waitFor({ state: "hidden" });
+  }
+}
+
 /**
  * Hazard session lifecycle regression. The flow is driven entirely by the
  * module's OBSERVABLE phase state (#view-hazard[data-phase]:
@@ -17,7 +34,7 @@ test.describe("hazard perception training", () => {
   test("home card opens the training, a run reaches results with timeline and verdict", async ({ page }) => {
     test.setTimeout(300_000);
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
 
     const view = page.locator("#view-hazard");
     // The home card launches the module (parent wires #fcHazard -> HazardUI.start()).
@@ -74,7 +91,7 @@ test.describe("hazard perception training", () => {
   test("replaying a run completely resets previous state", async ({ page }) => {
     test.setTimeout(300_000);
     await freshApp(page);
-    if (await page.locator("#onboarding").isVisible()) await page.click("#obSkip");
+    await dismissOnboarding(page);
 
     const view = page.locator("#view-hazard");
     await page.locator("#fcHazard").click();

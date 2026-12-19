@@ -7,7 +7,7 @@
  * a human forgot to bump. Do not edit VERSION by hand.
  *
  * Update flow: a newly installed worker waits (browser default). The page
- * sends it "skip-waiting", it activates, deletes every older cache, claims
+ * sends it "skip-waiting", it activates, deletes every older Road Ready cache, claims
  * clients, and the page shows a "Reload" toast. Mixed old/new asset versions
  * are avoided by rebuilding the whole cache per version and deleting the rest,
  * and by serving precached shell files only from their own version's cache:
@@ -21,7 +21,7 @@
 "use strict";
 
 // scripts/update-sw.mjs rewrites the line below — do not edit by hand.
-const VERSION = "v.8b7b3836dcfc";
+const VERSION = "v.2e1576fa9959";
 const CACHE = `roadready-${VERSION}`;
 const SHELL = [
   "./",
@@ -81,7 +81,9 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      // Only this app's caches are ours to delete. A shared origin can host
+      // other PWAs; wiping their offline data on our update would be a bug.
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("roadready-") && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

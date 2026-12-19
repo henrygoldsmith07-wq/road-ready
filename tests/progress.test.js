@@ -9,6 +9,32 @@ const bank = [
   { id: "b2", cat: "row", q: "Q3b?", choices: ["x", "y"], a: 0, why: "w" },
 ];
 
+describe("readiness criteria (honest completion criteria)", () => {
+  it("states measured coverage, topic bands and progress bands without a pass claim", () => {
+    const c = Core.readinessCriteria({ bankSize: 625, seenCount: 40, strongCount: 1, riskCount: 2, readinessPct: 62, hasEvidence: true });
+    expect(c.band).toBe("Building");
+    expect(c.lines[0]).toContain("40 of 625 questions seen");
+    expect(c.lines[1]).toContain("1 strong");
+    expect(c.lines[1]).toContain("2 needing attention");
+    expect(c.lines[3]).toContain("Building 55+");
+    expect(c.lines.join(" ")).not.toMatch(/will pass|chance of passing|guarantee/i);
+    expect(c.disclaimer).toMatch(/not a pass prediction/i);
+    expect(c.disclaimer).toMatch(/practical driving/i);
+  });
+
+  it("is honest at zero evidence and clamps malformed inputs", () => {
+    const c = Core.readinessCriteria({ bankSize: 625, seenCount: 0, readinessPct: 0, hasEvidence: false });
+    expect(c.band).toBe("Not Started");
+    expect(c.lines[0]).toContain("0 of 625");
+    expect(c.lines[1]).toMatch(/answer a few questions/i);
+    expect(c.lines[2]).toMatch(/none recorded/i);
+    const bad = Core.readinessCriteria({ bankSize: -5, seenCount: 999, strongCount: -1, riskCount: "x", readinessPct: 500, mockAvgPct: 700 });
+    expect(bad.lines.join(" ")).toContain("no questions in the active bank yet");
+    expect(bad.lines.join(" ")).toContain("100% average");
+    expect(bad.band).toBe("Strong");
+  });
+});
+
 describe("readiness (v2 algorithm)", () => {
   it("is 0 for a fresh user", () => {
     expect(Core.readiness(bank, {}, [])).toBe(0);
@@ -126,6 +152,14 @@ describe("test day study plan", () => {
     expect(plan.status).toBe("today");
     expect(plan.action).toBe("exam");
     expect(plan.remainingToday).toBe(0);
+  });
+
+  it("treats a past test date as an exam day with a lifted daily floor", () => {
+    const plan = Core.studyPlan(bank, {}, [], {}, "2026-08-22", "2026-08-23", 10);
+    expect(plan.status).toBe("past");
+    expect(plan.daysLeft).toBe(-1);
+    expect(plan.dailyTarget).toBe(20);
+    expect(plan.action).toBe("exam");
   });
 
   it("exposes due and overdue review counts for the daily goal", () => {

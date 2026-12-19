@@ -71,13 +71,13 @@ export default [
     rules: { "no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }] },
   },
   {
-    files: ["scripts/**/*.mjs", "tests/**/*.{js,mjs}", "e2e/**/*.js", "*.config.mjs", "vitest.config.js", "playwright.config.js"],
+    files: ["scripts/**/*.mjs", "tests/**/*.{js,mjs}", "e2e/**/*.js", "*.config.mjs"],
     languageOptions: {
       globals: {
         console: "readonly", process: "readonly", URL: "readonly", Buffer: "readonly",
         setTimeout: "readonly", clearTimeout: "readonly", setInterval: "readonly", clearInterval: "readonly",
         localStorage: "readonly", navigator: "readonly", document: "readonly", window: "readonly",
-        fetch: "readonly", QUESTIONS: "readonly", requestAnimationFrame: "readonly",
+        fetch: "readonly", QUESTIONS: "readonly", CATEGORIES: "readonly", RoadReadyCore: "readonly", requestAnimationFrame: "readonly",
         // app.js top-level session (the running quiz), read by journey specs
         session: "readonly",
       },

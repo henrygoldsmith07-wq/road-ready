@@ -96,6 +96,12 @@
       box.appendChild(b);
     });
     $("feedback").hidden = true;
+    const reviewNote = $("flagReviewNote");
+    if (reviewNote) reviewNote.hidden = true;
+    // Flag review belongs to a timed sitting, where answers are locked once
+    // given. Practice already has its own Missed Questions set.
+    const flagJump = $("btnFlagJump");
+    if (flagJump) flagJump.hidden = s.mode !== "exam";
     const repair = $("fbRepair");
     if (repair) { repair.hidden = true; repair.replaceChildren(); }
     $("fbSource").hidden = true;
@@ -114,7 +120,11 @@
     updateFlagBtn();
     updateReportBtn();
     closeReport();
-    speak((q.caseStem ? "Case study scenario. " + q.caseStem + " " : "") + q.q + ". " + q.choices.map((c, i) => (i + 1) + ". " + c).join(" "));
+    // Speak the choices in DISPLAY order so the spoken numbers match both the
+    // rendered buttons and the 1-4 keyboard shortcuts. Reading q.choices in
+    // original order told TTS users that "1" was a different option.
+    const spokenChoices = order.map((origIdx, disp) => (disp + 1) + ". " + q.choices[origIdx]).join(" ");
+    speak((q.caseStem ? "Case study scenario. " + q.caseStem + " " : "") + q.q + ". " + spokenChoices);
   }
 
   function answer(origIdx, btnEl) {
@@ -348,10 +358,15 @@
       /** @type {HTMLButtonElement} */(b).disabled = true;
       if (orig === q.a) {
         b.classList.add("correct");
-        b.querySelector(".choice-mark").innerHTML = icon("check", 16);
+        // The check/x icons are aria-hidden and correctness is otherwise
+        // colour-only — say it in text so assistive tech can tell which choice
+        // was right and which the learner actually picked.
+        b.querySelector(".choice-mark").innerHTML = icon("check", 16)
+          + '<span class="sr-only">Correct answer</span>';
       } else if (picked) {
         b.classList.add("wrong");
-        b.querySelector(".choice-mark").innerHTML = icon("x", 16);
+        b.querySelector(".choice-mark").innerHTML = icon("x", 16)
+          + '<span class="sr-only">Your answer — incorrect</span>';
       }
     });
   }
@@ -363,6 +378,7 @@
     const q = s.questions[s.i];
     const f = !!getState().flagged[q.id];
     $("btnFlag").classList.toggle("flagged", f);
+    $("btnFlag").setAttribute("aria-pressed", f ? "true" : "false");
     $("btnFlag").innerHTML = `${icon("flag", 13)} ${f ? "Flagged" : "Flag"}`;
   }
 

@@ -38,6 +38,9 @@
     </div>
   </header>
 
+  <!-- Global cross-tab warning: visible from every view, not just home. -->
+  <div id="tabStaleBanner" hidden></div>
+
   <main id="main">
 
     <!-- ============ HOME / DASHBOARD ============ -->
@@ -108,6 +111,13 @@
         <p id="rpCalLine" class="state-note mt-6" hidden></p>
         <p id="rpScopeNote" class="state-note mt-6" hidden></p>
         <ul class="rp-list" id="rpList"></ul>
+        <!-- Honest completion criteria: what the score is built from and what
+             it does not claim. Collapsed by default so the status stays short. -->
+        <details class="rp-criteria" id="rpCriteria">
+          <summary>How this score is judged</summary>
+          <ul id="rpCriteriaList"></ul>
+          <p class="state-note" id="rpCriteriaDisclaimer"></p>
+        </details>
       </div>
 
       <button class="card feature-card" id="fcHazard">
@@ -167,6 +177,8 @@
           <span class="flex-spacer"></span>
           <button class="pill" id="btnTTS" title="Read questions aloud" aria-pressed="false"></button>
           <button class="pill flag-btn" id="btnFlag" title="Flag this question for review" aria-pressed="false">Flag</button>
+          <!-- Timed mock only: return to a flagged question before submitting. -->
+          <button class="pill flag-btn" id="btnFlagJump" title="Return to a flagged question" hidden>Flagged</button>
           <button class="pill flag-btn" id="btnReport" title="Report a problem with this question" aria-pressed="false">Report</button>
         </div>
       </div>
@@ -176,6 +188,7 @@
         <div id="qScene" hidden></div>
         <div id="qCase" class="case-card" hidden></div>
         <h2 class="question-text" id="qText"></h2>
+        <p class="state-note" id="flagReviewNote" hidden>Flagged question — already answered. Go back to where you left off when you are done reading it.</p>
         <div class="choices" id="choices" role="group" aria-label="Answer choices"></div>
         <div class="feedback" id="feedback" hidden aria-live="assertive">
           <div class="fb-head" id="fbHead"></div>
@@ -243,10 +256,10 @@
         <span class="pill" id="fcKnownPill"></span>
         <span class="flex-spacer"></span>
         <button class="pill" id="btnFcShuffle"><span data-icon="shuffle" data-size="13"></span>Shuffle</button>
-        <button class="pill" id="btnFcReset"><span data-icon="rotate" data-size="13"></span>Reset</button>
+        <button class="pill" id="btnFcReset"><span data-icon="rotate" data-size="13"></span>Reset all card progress</button>
       </div>
       <div class="fc-stage">
-        <div class="flashcard" id="flashcard" tabindex="0" role="button" aria-expanded="false" aria-label="Flashcard — flip to reveal the answer">
+        <div class="flashcard" id="flashcard" tabindex="0" role="button" aria-expanded="false">
           <div class="fc-face fc-front">
             <div class="sign-frame big" id="fcSign"></div>
             <p class="fc-hint">tap to flip</p>
@@ -328,7 +341,7 @@
 
       <div class="card finder-card sources-entry">
         <p class="finder-label">Is this content accurate?</p>
-        <p class="finder-hint">Every question names the official document it came from and the date that document was last checked. Open the ledger to see the lot.</p>
+        <p class="finder-hint">Every question names the source it rests on — an official handbook where one applies, or the reference basis for the composite U.S. bank — and when it was last checked. Open the ledger to see the lot.</p>
         <button class="btn ghost" id="btnSources" type="button">Content &amp; Sources</button>
       </div>
 
@@ -569,7 +582,10 @@
     <section class="view" id="view-stats">
       <h1 class="view-title">Your Progress</h1>
       <div class="progress-summary" id="progressSummary" hidden></div>
-      <div class="data-actions"><button class="btn ghost" id="btnShareProgress" type="button">Copy summary for instructor / parent</button></div>
+      <div class="data-actions">
+        <button class="btn ghost" id="btnShareProgress" type="button">Copy summary for instructor / parent</button>
+        <button class="btn ghost" id="btnPrintWeakSpots" type="button" title="Print a one-page sheet of your weak spots">Print weak spots</button>
+      </div>
       <div class="stat-strip big" id="statsStrip">
         <div class="stat"><span id="ssAnswered">0</span><small>questions answered</small></div>
         <div class="stat"><span id="ssAccuracy">–</span><small>overall accuracy</small></div>
@@ -590,6 +606,30 @@
       <div class="card" id="masteryCard"><div id="masteryList"></div></div>
       <h2 class="section-title">Answer fluency</h2>
       <div class="card" id="fluencyCard"><div id="fluencyBody"></div></div>
+      <h2 class="section-title">Study activity</h2>
+      <div class="card" id="activityCard">
+        <p class="state-note" id="activitySummary"></p>
+        <div class="activity-chart" id="activityChart" role="img"></div>
+        <div class="activity-axis"><span id="activityStart"></span><span id="activityEnd"></span></div>
+        <p class="state-note" id="activityEmpty" hidden>No study history yet — answer a few questions and this chart will fill in.</p>
+        <table class="sr-only" id="activityTable">
+          <caption>Daily answers over the last 28 days</caption>
+          <thead><tr><th scope="col">Date</th><th scope="col">Answers</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <h2 class="section-title">Mock score trend</h2>
+      <div class="card" id="mockTrendCard">
+        <p class="state-note" id="mockTrendSummary"></p>
+        <div class="mock-chart" id="mockTrendChart" role="img"></div>
+        <div class="activity-axis"><span id="mockTrendStart"></span><span id="mockTrendEnd"></span></div>
+        <p class="state-note" id="mockTrendEmpty" hidden>No official simulations yet — take one to see your scores over time.</p>
+        <table class="sr-only" id="mockTrendTable">
+          <caption>Official simulation scores in chronological order</caption>
+          <thead><tr><th scope="col">Date</th><th scope="col">Simulation</th><th scope="col">Score</th><th scope="col">Result</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
       <h2 class="section-title">Exam history</h2>
       <div class="card"><ul class="history-list" id="historyList"></ul></div>
 
@@ -655,16 +695,7 @@
             <option value="0.85">85% (tough)</option>
           </select>
         </label>
-        <label class="setting-row">
-          <span>Extra practice length</span>
-          <select id="selExamLen">
-            <option value="10">10</option>
-            <option value="20" selected>20 (standard)</option>
-            <option value="30">30</option>
-            <option value="46">46 (full test)</option>
-          </select>
-        </label>
-        <p class="setting-note">The official mock exam uses the selected jurisdiction's published count, time and pass mark — these settings only affect extra practice.</p>
+        <p class="setting-note">The official mock exam always uses the selected jurisdiction's published question count, time limit and pass mark. This pass mark applies only to extra practice exams (Quick Check and Weak Topics).</p>
         <label class="setting-row">
           <span>Immediate feedback in practice</span>
           <input type="checkbox" id="chkFeedback" checked>
@@ -724,14 +755,14 @@
             <span>Account &amp; sync</span>
             <span class="data-actions" id="accountActions"></span>
           </div>
-          <p class="setting-note" id="accountNote"></p>
+          <p class="setting-note" id="accountNote" role="status" aria-live="polite"></p>
           <p class="setting-note">Account sync is optional and manual. When you press Save, Road Ready uploads your backup bundle - including practice/exam history, outcomes and any practical-session notes - plus your Google account email/profile metadata. API responses are never stored in the offline cache. Delete account &amp; cloud data removes the server copy; local browser progress stays on this device.</p>
 <p class="setting-note">Signing out is not a delete. It ends the account session only - your progress, history and Drive Log stay on this device. To remove anything, use the data controls below.</p>
 <p class="setting-note"><a href="docs/PRIVACY.md" target="_blank" rel="noopener noreferrer">What Road Ready stores, and what leaves this device ↗</a></p>
         </div>
 
         <div class="danger-zone">
-          <h3 class="dz-title">Delete your data on this device</h3>
+          <h2 class="dz-title">Delete your data on this device</h2>
           <p class="state-note mb-10">
             Road Ready stores everything in this browser under one key
             (<code>roadready.v1</code> in <code>localStorage</code>). Nothing is
@@ -771,6 +802,22 @@
   </nav>
 </div>
 
+<!-- Print-only weak-spots sheet. Populated on demand from the same measured
+     Progress inputs; never shown on screen, never sent anywhere. -->
+<section id="weakPrintSheet" class="print-sheet" aria-hidden="true">
+  <h1 id="wpsTitle"></h1>
+  <p id="wpsMeta" class="wps-meta"></p>
+  <div id="wpsFacts" class="wps-facts"></div>
+  <div class="wps-cols">
+    <div><h2>Strong areas</h2><ul id="wpsStrong"></ul></div>
+    <div><h2>Weak areas to revisit</h2><ul id="wpsWeak"></ul></div>
+  </div>
+  <h2>Outstanding work</h2>
+  <ul id="wpsOutstanding"></ul>
+  <p id="wpsNext" class="wps-next"></p>
+  <p id="wpsFooter" class="wps-footer"></p>
+</section>
+
 <div id="toasts"></div>
 
 <!-- ============ ONBOARDING ============ -->
@@ -801,21 +848,21 @@
         <h1>Make it yours</h1>
         <p class="ob-lead">You can change these anytime.</p>
         <div class="ob-choice">
-          <span>Knowledge test date</span>
+          <span id="obTestDateLabel">Knowledge test date</span>
           <input type="date" id="obTestDate" aria-label="Knowledge test date">
         </div>
         <div class="ob-choice">
           <span>Appearance</span>
           <div class="ob-seg">
-            <button id="obThemeDark">Dark</button>
-            <button id="obThemeLight">Light</button>
+            <button id="obThemeDark" aria-pressed="true">Dark</button>
+            <button id="obThemeLight" aria-pressed="false">Light</button>
           </div>
         </div>
         <div class="ob-choice">
           <span>Read questions aloud</span>
           <div class="ob-seg">
-            <button id="obTtsOn">On</button>
-            <button id="obTtsOff">Off</button>
+            <button id="obTtsOn" aria-pressed="false">On</button>
+            <button id="obTtsOff" aria-pressed="true">Off</button>
           </div>
         </div>
       </div>

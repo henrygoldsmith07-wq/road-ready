@@ -35,6 +35,7 @@ they hold no new information beyond what `roadready.v1` already contains:
 |---|---|---|
 | `roadready.session.v1` | Removed when the session finishes, is discarded, or is 7 days old | Which question ids an unfinished practice set or mock had reached, the answers given so far, and the exam time left |
 | `roadready.commute.pos` | This tab only (`sessionStorage`) | Which rule of the Commute Mode playlist was playing |
+| `roadready.meta.v1` | Overwritten on each save | A save revision, a random id for this tab, and counts/fingerprint of saved progress — used only to stop a second open tab from overwriting newer progress |
 | `roadready.probe` | Written and removed in the same tick | A one-off check that storage works at all |
 
 | Category | Examples |
@@ -42,7 +43,7 @@ they hold no new information beyond what `roadready.v1` already contains:
 | Mastery evidence | per question: attempts, correct/wrong, first and last seen, **when it was last answered correctly**, answer-fluency flags, spaced-review schedule |
 | Exam history | dates, scores, pass/fail, durations, which questions were in each exam |
 | Study activity | day streak, per-day answer counts, total study time, XP, achievement unlock times |
-| Preferences | selected jurisdiction, pass mark, exam length, feedback on/off, read-aloud on/off, theme |
+| Preferences | selected jurisdiction, pass mark, feedback on/off, read-aloud on/off, theme |
 | Your test date | used only on-device to size the daily plan |
 | Flagged questions | which questions you flagged |
 | Reported question issues | problems you reported on questions, with the kind and your note |
@@ -158,7 +159,7 @@ question cites within 365 days. They are unrelated to anything described above.
 
 ```bash
 # every claim above corresponds to something greppable
-grep -rn "localStorage" js/            # storage: one key, in app.js only
+grep -rn "localStorage" js/            # progress key written in app.js; first-paint.js also reads roadready.v1 (see key table above)
 grep -rn "fetch(" js/                  # network: only js/account.js, only /api/*
 grep -rn "analytics\|gtag\|sentry\|datadog" js/ index.html   # expect: nothing
 grep -rn "preconnect\|dns-prefetch" index.html                # expect: nothing

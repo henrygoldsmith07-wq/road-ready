@@ -11,12 +11,29 @@ process.env.AUTH_SECRET = 'test-secret-not-a-real-one';
 process.env.AUTH_GOOGLE_ID = 'test-client-id.apps.googleusercontent.com';
 process.env.AUTH_GOOGLE_SECRET = 'test-client-secret';
 
-const { issueSession, readSession, readCookies, encodeFlowValue, decodeFlowValue, SESSION_TOKEN_VERSION } =
+const { issueSession, readSession, readCookies, encodeFlowValue, decodeFlowValue, isProduction, SESSION_TOKEN_VERSION } =
   await import('../api/_lib/session.js');
 const { verifyIdToken, resetJwksCache, createNonce } = await import('../api/_lib/google.js');
-const { accountConfiguration, authOrigin } = await import('../api/_lib/config.js');
+const { flowCookieName } = await import('../api/auth/google.js');
+const { accountConfiguration, authOrigin, isCrossOriginRequest } = await import('../api/_lib/config.js');
 
 const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+
+/** Runs fn with temporary env values, restoring them afterwards. */
+function withEnv(changes, fn) {
+  const keys = Object.keys(changes);
+  const previous = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  try {
+    for (const [k, v] of Object.entries(changes)) {
+      if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+    return fn();
+  } finally {
+    for (const k of keys) {
+      if (previous[k] === undefined) delete process.env[k]; else process.env[k] = previous[k];
+    }
+  }
+}
 
 // ---------------------------------------------------------------------------
 // A real RSA key so the JWKS verification path is exercised end to end.
@@ -264,8 +281,9 @@ describe('OIDC nonce protection', () => {
 describe('OAuth flow cookie encoding', () => {
   it('round-trips the flow payload as an RFC 6265-safe value', () => {
     const raw = encodeFlowValue({ state: 's=1; x', verifier: 'v?/#', nonce: 'n +1' });
-    // base64url alphabet only — safe as a bare cookie value.
-    expect(raw).toMatch(/^[A-Za-z0-9_-]+$/);
+    // base64url payload + HMAC signature, separated by a dot (both RFC 6265
+    // cookie-octets) — safe as a bare cookie value.
+    expect(raw).toMatch(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
     expect(decodeFlowValue(raw)).toEqual({ state: 's=1; x', verifier: 'v?/#', nonce: 'n +1' });
   });
 
@@ -279,6 +297,22 @@ describe('OAuth flow cookie encoding', () => {
     const raw = encodeFlowValue({ state: 'abc' });
     expect(raw.startsWith('{')).toBe(false);
     expect(raw.includes('"')).toBe(false);
+  });
+
+  it('refuses a flow value whose signature does not match', () => {
+    const raw = encodeFlowValue({ state: 'real', verifier: 'v', nonce: 'n' });
+    const [encoded] = raw.split('.');
+    // A correctly shaped value signed over different data: only the signature
+    // check can reject it.
+    const forged = `${encoded}.${createHmac('sha256', process.env.AUTH_SECRET).update('other').digest('base64url')}`;
+    expect(() => decodeFlowValue(forged)).toThrow(/signature/i);
+  });
+
+  it('refuses an unsigned, client-injected base64url flow value', () => {
+    // Without a signature, a client (or a shadowing sibling subdomain) could
+    // plant a cookie carrying attacker-chosen state/verifier/nonce.
+    const injected = b64url({ state: 'attacker', verifier: 'v', nonce: 'n' });
+    expect(() => decodeFlowValue(injected)).toThrow();
   });
 });
 
@@ -314,5 +348,57 @@ describe('account deployment configuration', () => {
     else process.env.NODE_ENV = previousNodeEnv;
     if (previousAuthUrl === undefined) delete process.env.AUTH_URL;
     else process.env.AUTH_URL = previousAuthUrl;
+  });
+});
+
+describe('one shared production predicate', () => {
+  it('treats VERCEL_ENV=production and VERCEL=1 as production without NODE_ENV', () => {
+    withEnv({ NODE_ENV: 'test', VERCEL_ENV: undefined, VERCEL: undefined }, () => {
+      expect(isProduction()).toBe(false);
+    });
+    withEnv({ NODE_ENV: 'test', VERCEL_ENV: 'production', VERCEL: undefined }, () => {
+      expect(isProduction()).toBe(true);
+    });
+    withEnv({ NODE_ENV: 'test', VERCEL_ENV: undefined, VERCEL: '1' }, () => {
+      expect(isProduction()).toBe(true);
+    });
+  });
+
+  it('pins the canonical origin on a Vercel production deploy missing NODE_ENV', () => {
+    // This is the exact gap from the finding: config.js used to check only
+    // NODE_ENV, so on VERCEL_ENV=production it fell back to Host/forwarded
+    // headers and let a spoofed Host choose the OAuth origin.
+    withEnv({ NODE_ENV: 'test', VERCEL_ENV: 'production', VERCEL: undefined, AUTH_URL: undefined }, () => {
+      expect(() => authOrigin({ headers: { host: 'attacker.example' } })).toThrow(/AUTH_URL/i);
+      expect(accountConfiguration().missing).toContain('AUTH_URL');
+      expect(() => isCrossOriginRequest({
+        headers: { origin: 'https://attacker.example', host: 'road.ready' },
+      })).toThrow(/AUTH_URL/);
+    });
+
+    withEnv({
+      NODE_ENV: 'test',
+      VERCEL_ENV: 'production',
+      VERCEL: undefined,
+      AUTH_URL: 'https://road-ready.example/',
+    }, () => {
+      // Host is ignored in favour of the configured canonical origin.
+      expect(authOrigin({ headers: { host: 'attacker.example' } })).toBe('https://road-ready.example');
+      expect(isCrossOriginRequest({
+        headers: { origin: 'https://evil.example', host: 'attacker.example' },
+      })).toBe(true);
+      expect(isCrossOriginRequest({
+        headers: { origin: 'https://road-ready.example', host: 'attacker.example' },
+      })).toBe(false);
+    });
+  });
+
+  it('uses the __Host- prefixed flow cookie name in production', () => {
+    withEnv({ NODE_ENV: 'test', VERCEL_ENV: undefined, VERCEL: undefined }, () => {
+      expect(flowCookieName()).toBe('roadready_oauth_flow');
+    });
+    withEnv({ NODE_ENV: 'test', VERCEL_ENV: 'production', VERCEL: undefined }, () => {
+      expect(flowCookieName()).toBe('__Host-roadready_oauth_flow');
+    });
   });
 });

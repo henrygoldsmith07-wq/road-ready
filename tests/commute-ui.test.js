@@ -81,4 +81,22 @@ describe("commute-ui module", () => {
     ui.render();
     expect(doc.querySelectorAll("#coList .commute-item").length).toBe(2);
   });
+
+  it("keeps aria-current on the active rule while paused", () => {
+    const { dom, ui } = makeCommute();
+    ui.render();
+    const doc = dom.window.document;
+    const items = () => [...doc.querySelectorAll("#coList .commute-item")];
+    // jsdom has no TTS, so the listener is never playing: the active rule
+    // still carries aria-current so its playlist position is not lost.
+    expect(items()[0].getAttribute("aria-current")).toBe("true");
+    expect(items()[1].hasAttribute("aria-current")).toBe(false);
+
+    // Advance the position, then force a re-render while stopped. paintList
+    // runs with playing === false; the position marker must survive it.
+    ui.next();
+    ui.render();
+    expect(items()[1].getAttribute("aria-current")).toBe("true");
+    expect(items()[0].hasAttribute("aria-current")).toBe(false);
+  });
 });

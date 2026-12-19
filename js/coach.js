@@ -201,7 +201,9 @@ function hazardDiagnosis(input) {
     log.map((h) => ({
       scenario: h.scenario,
       pts: h.pts,
-      outcome: h.band === "late" || h.band === "early" ? "late" : "window",
+      // "early" and "late" are OPPOSITE errors with opposite coaching advice;
+      // collapsing them told early clickers they had detected the hazard late.
+      outcome: h.band === "late" ? "late" : h.band === "early" ? "early" : "window",
       anticipation: h.band === "instant" || h.band === "good" ? "anticipatory" : "reactive",
     })),
     categoryOf,
@@ -220,6 +222,7 @@ function hazardDiagnosis(input) {
   const describeWeak = (r) => {
     const bits = [];
     if (r.late) bits.push(`detected late in ${r.late} of ${r.attempts}`);
+    if (r.early) bits.push(`clicked too early in ${r.early} of ${r.attempts}`);
     if (r.missed) bits.push(`missed entirely ${r.missed} time${r.missed === 1 ? "" : "s"}`);
     if (!bits.length) bits.push(`${Math.round(r.rate * 100)}% of points earned`);
     return bits.join(", ");
@@ -1428,7 +1431,9 @@ function weaknessCentre(input) {
     for (const [caseId, members] of byCase.entries()) {
       const missed = members.filter((m) => qstats[m.id] && qstats[m.id].wrong > 0);
       if (!missed.length) continue;
-      const attempts = members.reduce((t, m) => t + ((qstats[m.id] && qstats[m.id].attempts) || 0), 0);
+      // The qstats schema records attempts as `seen` (core.js defaultState);
+      // `attempts` was a phantom key that always read as zero.
+      const attempts = members.reduce((t, m) => t + ((qstats[m.id] && qstats[m.id].seen) || 0), 0);
       const mistakes = members.reduce((t, m) => t + ((qstats[m.id] && qstats[m.id].wrong) || 0), 0);
       const short = caseId.replace(/^[a-z]+-case-/, "").replace(/-/g, " ");
       out.push({

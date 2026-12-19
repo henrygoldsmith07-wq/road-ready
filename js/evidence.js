@@ -41,6 +41,7 @@ const INTERVENTIONS = [
   "fluency-drill",          // slow-but-correct speed work
   "misconception-escalation", // repeated failure → comparison + escalation
   "post-mock-drill",        // targeted repair session after a mock
+  "hazard-training",        // hazard-perception scene practice
   "today-plan",             // any Today Plan recommendation
 ];
 /* Minimum paired observations before a per-intervention measure is reported. */

@@ -10,7 +10,14 @@ const root = __dirname;
 /* Full MIME map matters here: with `X-Content-Type-Options: nosniff` a wrong
  * type can break manifest/icon fetching, and this server exists so local runs
  * exercise the real thing. Production (Vercel) already serves these types. */
-const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".json": "application/json" };
+const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".json": "application/json", ".txt": "text/plain" };
+/* Exact production /api headers from vercel.json. A stub that answered with
+ * only no-store hid header regressions from local E2E runs and header audits. */
+const API_HEADERS = {
+  "Cache-Control": "private, no-store, max-age=0",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+};
 const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self'; " +
   "img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self'; font-src 'self'; " +
@@ -29,11 +36,11 @@ http.createServer((req, res) => {
   // the session endpoint exists in production and answers "signed out", so a
   // local run must not log a console error Lighthouse would flag.
   if (urlPath === "/api/auth/session") {
-    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    res.writeHead(200, { "Content-Type": "application/json", ...API_HEADERS });
     return res.end('{"available":false,"user":null}');
   }
   if (urlPath.startsWith("/api/")) {
-    res.writeHead(503, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    res.writeHead(503, { "Content-Type": "application/json", ...API_HEADERS });
     return res.end('{"error":"Sync is not configured for this deployment."}');
   }
   let p = urlPath;
@@ -41,6 +48,21 @@ http.createServer((req, res) => {
   const file = path.join(root, p);
   // root + separator: a bare prefix check would also admit ../road-ready-x/.
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    res.writeHead(404, { "Content-Type": "text/plain" });
+    return res.end("not found");
+  }
+  /* This is a static SHELL server, not a general file server. Serving every
+   * file under root leaked .env (DATABASE_URL / AUTH_SECRET), .git/config,
+   * migrations and node_modules to anyone who could reach the port. Allow
+   * only the assets the app actually needs; everything else is 404. */
+  const rel = path.relative(root, file).replace(/\\/g, "/");
+  const allowed = rel === "index.html" || rel === "sw.js" || rel === "manifest.webmanifest"
+    || rel === "robots.txt"
+    || /^icon[^/]*\.(png|svg)$/.test(rel)
+    || /^css\/[^/]+\.css$/.test(rel)
+    || /^js\/[\w./-]+\.js$/.test(rel)
+    || /^docs\/[^/]+\.md$/.test(rel);
+  if (!allowed || rel.split("/").some((seg) => seg.startsWith("."))) {
     res.writeHead(404, { "Content-Type": "text/plain" });
     return res.end("not found");
   }
@@ -54,6 +76,9 @@ http.createServer((req, res) => {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    // Production sends this too; CSP frame-ancestors covers modern browsers,
+    // but local runs must match the deployed header set for header audits.
+    "X-Frame-Options": "DENY",
   };
   if (compressible && /\bgzip\b/.test(accept)) {
     headers["Content-Encoding"] = "gzip";
@@ -63,4 +88,4 @@ http.createServer((req, res) => {
   }
   res.writeHead(200, headers);
   fs.createReadStream(file).pipe(res);
-}).listen(8321, () => console.log("serving on http://localhost:8321"));
+}).listen(8321, "127.0.0.1", () => console.log("serving on http://localhost:8321"));

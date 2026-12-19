@@ -8,8 +8,9 @@
 //   node scripts/update-sw.mjs           rewrite sw.js with the correct VERSION
 //   node scripts/update-sw.mjs --check   exit 1 (no writes) if sw.js is stale
 //
-// `npm test` runs the rewrite so a local tree is always consistent; CI runs the
-// check so a commit whose service worker was not regenerated cannot go green.
+// `npm test` checks the VERSION via tests/sw.test.js; CI runs the same check so
+// a commit whose service worker was not regenerated cannot go green. When a
+// shell asset changes, run `npm run sw:version` to rewrite VERSION first.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
