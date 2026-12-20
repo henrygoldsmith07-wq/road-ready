@@ -54,6 +54,8 @@ const CONCEPT_ACRONYMS = { abs: "ABS", bac: "BAC", cdl: "CDL", dmv: "DMV", dui: 
 const CONCEPT_LABEL_FIXES = {
   "anti-lock-braking-purpose": "Anti-lock braking purpose",
   "cross-hatching-markings": "Cross-hatching markings",
+  "minimum-speed-motorway": "Motorway speed in poor visibility",
+  "motorway-near-zero-visibility": "Motorway fog rules and signs",
 };
 /** "roundabout-priority" → "Roundabout priority"; "topic:signs" → "Signs". */
 function conceptLabel(key) {

@@ -13,6 +13,16 @@
     const sub = document.getElementById("guideSubtitle");
     if (sub && country.guide && country.guide.subtitle) sub.textContent = country.guide.subtitle;
 
+    const sourceHint = document.getElementById("guideSourcesHint");
+    if (sourceHint && country.guide && country.guide.sourceHint) {
+      sourceHint.textContent = country.guide.sourceHint;
+    }
+
+    const search = document.getElementById("ruleSearch");
+    if (search && country.guide && country.guide.ruleSearchPlaceholder) {
+      // Placeholder copy is a hint only: never clear the learner's query.
+      search.setAttribute("placeholder", country.guide.ruleSearchPlaceholder);
+    }
   }
 
   window.RoadReadyGuide = { apply };

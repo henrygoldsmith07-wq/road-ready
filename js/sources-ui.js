@@ -138,8 +138,9 @@
     const corr = el("div", "card sources-corrections");
     corr.appendChild(el("h2", "section-title", "Found a wrong or out-of-date answer?"));
     const cp = el("p", "sources-lead");
-    cp.textContent = "A rule changes, and a handbook is rewritten. If an answer here no longer matches the "
-      + "current handbook, that is a bug — not a matter of opinion.";
+    const sourceLabel = data.correctionSourceLabel || data.sourceLabel || "the official source";
+    cp.textContent = "A rule changes, and the guidance behind it is rewritten. If an answer here no longer matches "
+      + sourceLabel + ", that is a bug, not a matter of opinion.";
     corr.appendChild(cp);
 
     const steps = el("ol", "sources-steps");

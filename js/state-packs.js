@@ -153,9 +153,46 @@ const SOURCE_REGISTRY = {
     // it can be looked up directly in the document.
     sectionKind: "rule",
   },
+  "uk-motor-vehicle-documentation": {
+    jurisdiction: "UK", agency: "Department for Transport",
+    title: "Annex 3. Motor vehicle documentation and learner driver requirements",
+    url: "https://www.gov.uk/guidance/the-highway-code/annex-3-motor-vehicle-documentation-and-learner-driver-requirements", verified: "2026-12-20",
+    sectionKind: "topic",
+    note: "Production of documents and Rule 97 pre-drive requirements cross-checked against https://www.gov.uk/guidance/the-highway-code/rules-for-drivers-and-motorcyclists-89-to-102 on 2026-12-20.",
+  },
+  "uk-emergency-numbers": {
+    jurisdiction: "UK", agency: "Department for Science, Innovation and Technology and Home Office",
+    title: "999 and 112: the UK's national emergency numbers",
+    url: "https://www.gov.uk/guidance/999-and-112-the-uks-national-emergency-numbers", verified: "2026-12-19",
+    sectionKind: "topic",
+    note: "Cross-checked against https://www.gov.uk/contact-police and https://www.gov.uk/guidance/the-highway-code/annex-7-first-aid-on-the-road on 2026-12-19.",
+  },
+  "uk-emergency-call-resilience": {
+    jurisdiction: "UK", agency: "Department for Science, Innovation and Technology",
+    title: "Communication providers: ensuring telecom services are resilient",
+    url: "https://www.gov.uk/government/publications/communication-providers-how-to-ensure-networks-are-resilient/communication-providers-ensuring-telecom-services-are-resilient", verified: "2026-12-19",
+    sectionKind: "topic",
+    note: "Cross-checked against https://www.gov.uk/guidance/999-and-112-the-uks-national-emergency-numbers, https://www.gov.uk/contact-police and Highway Code Annex 7 on 2026-12-19. Ofcom's PECS Code of Practice version 1.1 (June 2025) was also inspected for Limited Service State calls.",
+  },
+  "uk-mobile-phone-law": {
+    jurisdiction: "UK", agency: "Department for Transport", title: "Using a phone, sat nav or other device when driving",
+    url: "https://www.gov.uk/using-mobile-phones-when-driving-the-law", verified: "2026-12-19",
+    sectionKind: "rule",
+    note: "New-driver licence revocation was cross-checked at https://www.gov.uk/penalty-points-endorsements/new-drivers on 2026-12-19.",
+  },
+  "uk-child-car-seats": {
+    jurisdiction: "UK", agency: "Department for Transport", title: "Child car seats: the law",
+    url: "https://www.gov.uk/child-car-seats-the-rules", verified: "2026-12-19",
+    sectionKind: "rule",
+  },
   "uk-know-your-traffic-signs": {
     jurisdiction: "UK", agency: "Department for Transport", title: "Know Your Traffic Signs",
     url: "https://www.gov.uk/government/publications/know-your-traffic-signs", verified: "2026-09-22",
+    sectionKind: "rule",
+  },
+  "uk-motorway-signs": {
+    jurisdiction: "UK", agency: "Department for Transport", title: "Motorway signs, signals and road markings",
+    url: "https://www.gov.uk/government/publications/know-your-traffic-signs/motorway-signs-signals-and-road-markings", verified: "2026-12-19",
     sectionKind: "rule",
   },
   "uk-theory-test-format": {
@@ -204,6 +241,11 @@ const CONCEPT_FACT_KEYS = {
   "following-distance": ["followDistance"],
   "school-bus":         ["schoolBus"],
   "right-on-red":       ["rightOnRed"],
+  "child-restraint-selection": ["childRearFacing", "childRestraintHeight"],
+  "emergency-call-number": ["emergencyCall"],
+  "crash-calling-emergency": ["emergencyCall"],
+  "motorway-near-zero-visibility": ["motorwayPoorVisibility"],
+  "minimum-speed-motorway": ["motorwayPoorVisibility"],
   "speed-limits":       ["speedResidential", "speedUrban"],
   "phone-use":          ["handsFree", "handheldPhone", "distractedDriving", "textingBan"],
   "distracted-driving": ["distractedDriving", "handsFree", "handheldPhone"],

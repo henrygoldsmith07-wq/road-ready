@@ -20,6 +20,7 @@
     const registry = (ctx && ctx.registry) || {};
     const packLabel = (ctx && ctx.packLabel) || "this pack";
     const reportUrl = (ctx && ctx.reportUrl) || "";
+    const sourceLabel = (ctx && ctx.sourceLabel) || "the official source";
     const maxAgeDays = (ctx && ctx.maxAgeDays) || 365;
 
     /* Which sources actually back a question in the ACTIVE bank. A source
@@ -84,6 +85,7 @@
     const newest = dates.length ? dates[dates.length - 1] : null;
     const officialCount = sources.filter((s) => !s.isBasis).length;
     const basisCount = sources.length - officialCount;
+    const correctionSourceLabel = basisCount > 0 ? "the source named on each card" : sourceLabel;
 
     const stats = [
       { value: String(bank.length), label: "questions" },
@@ -128,6 +130,8 @@
     return {
       questionCount: bank.length,
       packLabel,
+      sourceLabel,
+      correctionSourceLabel,
       lead,
       sources,
       stats,
@@ -136,7 +140,7 @@
       stale,
       reportUrl,
       correctionSteps: [
-        "Check the answer against the current handbook for your jurisdiction — the link on each card opens the official document.",
+        `Check the answer against ${correctionSourceLabel} for your jurisdiction. Each source card names its document and links to it where a single page exists.`,
         "Tell us what is wrong and which rule it should cite. Every question here is checked against a named source, so a correction is specific.",
         "Corrections are applied to the bank and the source's checked-on date is updated, so the ledger stays true.",
       ],

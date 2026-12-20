@@ -391,6 +391,11 @@ describe("concept labels", () => {
     expect(Coach.conceptLabel("cross-hatching-markings")).toBe("Cross-hatching markings");
   });
 
+  it("names the corrected GB fog concepts without the retired minimum-speed claim", () => {
+    expect(Coach.conceptLabel("minimum-speed-motorway")).toBe("Motorway speed in poor visibility");
+    expect(Coach.conceptLabel("motorway-near-zero-visibility")).toBe("Motorway fog rules and signs");
+  });
+
   it("leaves ordinary keys and topic labels alone", () => {
     expect(Coach.conceptLabel("roundabout-priority")).toBe("Roundabout priority");
     expect(Coach.conceptLabel("topic:signs")).toBe("Signs");

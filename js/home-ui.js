@@ -515,7 +515,7 @@
       const b = document.createElement("button");
       b.className = "card topic-card";
       b.innerHTML = `<div class="topic-head"><span class="topic-ico">${icon(c.icon, 19)}</span>
-        <div><div class="topic-name">${c.name}</div><div class="topic-desc">${c.desc}</div></div>
+        <div><div class="topic-name">${c.name}</div><div class="topic-desc">${ctx.topicDescriptionForPack ? ctx.topicDescriptionForPack(id) : c.desc}</div></div>
         <span class="topic-count">${seenCount}/${qs.length}</span></div>
         <div class="bar"><div class="bar-fill"></div></div>
         <div class="topic-foot"><span>${m}% mastery</span><span class="link">Practice ${icon("chevron-right", 12)}</span></div>`;

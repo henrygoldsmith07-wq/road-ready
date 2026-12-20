@@ -53,6 +53,34 @@ test.describe("content & sources", () => {
     // say so instead of rendering a dead link.
     expect(await page.locator("#sourcesBody .source-card a.source-open").count()).toBe(0);
     await expect(page.locator("#sourcesBody .source-card").first()).toContainText("no single page to link to");
+    const correction = page.locator("#sourcesBody .sources-corrections");
+    await expect(correction).toContainText("the source named on each card");
+    await expect(correction).not.toContainText("matches the official driver handbook");
+  });
+
+  test("GB correction guidance names Highway Code guidance, not a handbook", async ({ page }) => {
+    await page.goto("/");
+    await page.evaluate(() => {
+      const raw = localStorage.getItem("roadready.v1");
+      const s = raw ? JSON.parse(raw) : {};
+      s.settings = Object.assign({}, s.settings, { statePack: "UK" });
+      localStorage.setItem("roadready.v1", JSON.stringify(s));
+    });
+    await page.reload();
+    await expect(page.locator("#app")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-app-ready", "1");
+    if (await page.locator("#onboarding").isVisible()) {
+      await page.click("#obSkip");
+      await expect(page.locator("#onboarding")).toBeHidden();
+    }
+    await page.locator('#bottomNav button[data-nav="guide"]').click();
+    await page.locator("#btnSources").click();
+    await expect(page.locator("#view-sources")).toHaveClass(/active/);
+
+    const correction = page.locator("#sourcesBody .sources-corrections");
+    await expect(correction).toContainText("official Highway Code guidance");
+    await expect(correction).toContainText("where a single page exists");
+    await expect(correction).not.toContainText(/handbook/i);
   });
 
   test("a state's own handbook links to the issuing authority", async ({ page }) => {

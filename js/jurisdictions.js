@@ -46,6 +46,8 @@ const JURISDICTIONS = {
     guide: {
       scope: "us",
       subtitle: "Quick-reference U.S. cheat sheets plus behind-the-wheel road-test guidance. State-specific facts appear first.",
+      sourceHint: "Every question names the source it rests on — an official handbook where one applies, or the reference basis for the composite U.S. bank — and when it was last checked. Open the ledger to see the lot.",
+      ruleSearchPlaceholder: "Try “right on red”, “BAC”, “roundabout”…",
     },
   },
   // Second shipped module: Great Britain (DVSA car theory test). Added only
@@ -65,6 +67,23 @@ const JURISDICTIONS = {
       regionLabel: "country",
       rulesLabel: "Highway Code Rules",
       sourceLabel: "official Highway Code guidance",
+      // The GB fact value is measured in breath, not blood (BAC).
+      factLabels: {
+        bacAdult: "Breath-alcohol limit",
+        childRearFacing: "Child seat direction",
+        childRestraintHeight: "Child seat age and height",
+        motorwayPoorVisibility: "Motorway driving in fog",
+      },
+      // Keep the shared category ids and question bank intact. Only the
+      // learner-facing topic helper copy changes for Great Britain.
+      topicDescriptions: {
+        signs: "Shapes, colours, and meanings",
+        markings: "Lines, arrows, cycle and bus lanes",
+        row: "Who goes first at junctions and crossings",
+        safety: "Seat belts, night driving, crashes, skids",
+        vulnerable: "Pedestrians, cyclists, motorcyclists, animals",
+        vehicle: "Checks, tyres, ABS, and maintenance",
+      },
     },
     hazardPerception: {
       includedInExam: true,
@@ -93,6 +112,8 @@ const JURISDICTIONS = {
     guide: {
       scope: "gb",
       subtitle: "Great Britain theory guidance without U.S.-specific practical-test instructions.",
+      sourceHint: "Every question names the source it rests on — official GOV.UK guidance — and when it was last checked. Open the ledger to see the lot.",
+      ruleSearchPlaceholder: "Try “roundabout”, “seat belt”, “speed limit”…",
     },
   },
 };

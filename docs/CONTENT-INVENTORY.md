@@ -9,7 +9,7 @@
 > Regenerate with `node scripts/content-coverage.mjs --write`.
 > Every count in `README.md` should trace back to this file.
 
-**Generated:** 2026-10-21
+**Generated:** 2026-12-20
 
 ## Headline numbers
 
@@ -123,8 +123,14 @@ document.
 | fl-flhsmv-handbook | FLHSMV | FL | 2026-08-23 | 32 | 0 |
 | wa-dol-driver-guide | Washington DOL | WA | 2026-08-23 | 29 | 0 |
 | pa-penndot-driver-manual | PennDOT | PA | 2026-08-23 | 27 | 0 |
-| uk-highway-code | Department for Transport | UK | 2026-09-22 | 1364 | 0 |
-| uk-know-your-traffic-signs | Department for Transport | UK | 2026-09-22 | 215 | 0 |
+| uk-highway-code | Department for Transport | UK | 2026-09-22 | 1343 | 0 |
+| uk-motor-vehicle-documentation | Department for Transport | UK | 2026-12-20 | 10 | 0 |
+| uk-emergency-numbers | Department for Science, Innovation and Technology and Home Office | UK | 2026-12-19 | 4 | 0 |
+| uk-emergency-call-resilience | Department for Science, Innovation and Technology | UK | 2026-12-19 | 4 | 0 |
+| uk-mobile-phone-law | Department for Transport | UK | 2026-12-19 | 3 | 0 |
+| uk-child-car-seats | Department for Transport | UK | 2026-12-19 | 4 | 0 |
+| uk-know-your-traffic-signs | Department for Transport | UK | 2026-09-22 | 210 | 0 |
+| uk-motorway-signs | Department for Transport | UK | 2026-12-19 | 1 | 0 |
 | uk-theory-test-format | DVSA | UK | 2026-09-22 | 0 | 0 |
 | us-dmv-handbooks-composite | Multiple state DMVs (composite) | * | 2026-08-23 | 625 | 0 |
 
