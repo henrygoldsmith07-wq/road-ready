@@ -12,9 +12,9 @@ import { fileURLToPath } from "node:url";
 
 const HTML = readFileSync(fileURLToPath(new URL("../index.html", import.meta.url)), "utf8");
 const SCRIPTS = [...HTML.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
-const HOOK = `window.__rrTest = { get state(){ return state; }, countryForPack: (id) => countryForPack(id), termsForPack: (id) => termsForPack(id), obRender: () => obRender() };`;
+const HOOK = `window.__rrTest = { get state(){ return state; }, countryForPack: (id) => countryForPack(id), termsForPack: (id) => termsForPack(id), topicDescriptionForPack: (id, packId) => topicDescriptionForPack(id, packId), startSetup: (mode) => startSetup(mode), renderHome: () => renderHome(), renderStateFacts: () => renderStateFacts(), obRender: () => obRender() };`;
 
-function boot() {
+function boot({ withUkPack = false } = {}) {
   const vc = new VirtualConsole();
   vc.on("jsdomError", (e) => {
     if (e && e.message && /scrollTo|scrollIntoView/.test(e.message)) return;
@@ -30,7 +30,9 @@ function boot() {
   if (!dom.window.requestIdleCallback) {
     dom.window.requestIdleCallback = (cb) => dom.window.setTimeout(() => cb({ timeRemaining: () => 50 }), 0);
   }
-  const bundle = SCRIPTS.map((src) => {
+  const sources = [...SCRIPTS];
+  if (withUkPack) sources.splice(sources.indexOf("js/state-packs.js"), 0, "js/packs/uk.js");
+  const bundle = sources.map((src) => {
     const raw = readFileSync(fileURLToPath(new URL(`../${src}`, import.meta.url)), "utf8");
     const code = src === "js/app.js" ? raw.replace(/init\(\);\s*$/, `${HOOK}\ninit();\n`) : raw;
     return `\n;/* ---- ${src} ---- */\n${code}`;
@@ -90,6 +92,92 @@ describe("jurisdiction resolution follows the selected pack", () => {
       expect(t.countryForPack("CA").name).toBe("United States");
       expect(t.countryForPack("UK").name).toBe("Great Britain");
       expect(t.termsForPack("UK").agencyShort).toBe("DVSA");
+    } finally {
+      dom.window.close();
+    }
+  });
+
+  it("renders jurisdiction-native topic helper copy in Practice and Home", () => {
+    const dom = boot();
+    try {
+      const t = dom.window.__rrTest;
+      const doc = dom.window.document;
+      t.state.settings.statePack = "UK";
+      t.startSetup("practice");
+      expect(doc.getElementById("setupList").textContent).toContain("Lines, arrows, cycle and bus lanes");
+      expect(doc.getElementById("setupList").textContent).toContain("Checks, tyres, ABS, and maintenance");
+      expect(doc.getElementById("setupList").textContent).not.toContain("HOV");
+      t.renderHome();
+      expect(doc.getElementById("topicGrid").textContent).toContain("Lines, arrows, cycle and bus lanes");
+      expect(doc.getElementById("topicGrid").textContent).not.toContain("HOV");
+      expect(t.topicDescriptionForPack("signs")).toBe("Shapes, colours, and meanings");
+      expect(t.topicDescriptionForPack("row")).toBe("Who goes first at junctions and crossings");
+      expect(t.topicDescriptionForPack("safety")).toBe("Seat belts, night driving, crashes, skids");
+      expect(t.topicDescriptionForPack("vulnerable")).toBe("Pedestrians, cyclists, motorcyclists, animals");
+      expect(t.topicDescriptionForPack("speed")).toBe("Limits, safe speeds, following distance");
+      expect(t.topicDescriptionForPack("not-a-topic")).toBe("");
+
+      t.state.settings.statePack = "CA";
+      t.startSetup("practice");
+      expect(doc.getElementById("setupList").textContent).toContain("Lines, arrows, bike and HOV lanes");
+      expect(doc.getElementById("setupList").textContent).toContain("Checks, tires, ABS, and maintenance");
+    } finally {
+      dom.window.close();
+    }
+  });
+
+  it("labels the GB breath-alcohol fact without changing U.S. BAC wording or the query", () => {
+    const dom = boot({ withUkPack: true });
+    try {
+      const t = dom.window.__rrTest;
+      const doc = dom.window.document;
+      const input = doc.getElementById("ruleSearch");
+      input.value = "roundabout";
+      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+
+      t.state.settings.statePack = "UK";
+      t.renderStateFacts();
+      let rows = Array.from(doc.querySelectorAll("#stateFacts .fact-row"));
+      expect(rows[0].textContent).toContain("Breath-alcohol limit");
+      expect(rows[0].textContent).toContain("35 microgrammes per 100ml breath");
+      expect(rows[0].textContent).not.toContain("Adult BAC limit");
+      expect(input.value).toBe("roundabout");
+
+      t.state.settings.statePack = "CA";
+      t.renderStateFacts();
+      rows = Array.from(doc.querySelectorAll("#stateFacts .fact-row"));
+      expect(rows[0].textContent).toContain("Adult BAC limit");
+      expect(rows[0].textContent).toContain("0.08%");
+      expect(input.value).toBe("roundabout");
+    } finally {
+      dom.window.close();
+    }
+  });
+
+  it("renders the GB fog fact with a native label and preserves the query", () => {
+    const dom = boot({ withUkPack: true });
+    try {
+      const t = dom.window.__rrTest;
+      const doc = dom.window.document;
+      const input = doc.getElementById("ruleSearch");
+      input.value = "roundabout";
+      input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+
+      t.state.settings.statePack = "UK";
+      t.renderStateFacts();
+      const rows = Array.from(doc.querySelectorAll("#stateFacts .fact-row"));
+      const fogRow = rows.find((row) => row.textContent.includes("Motorway driving in fog"));
+      expect(fogRow).toBeTruthy();
+      expect(fogRow.textContent).toContain("stop inside the clear distance ahead");
+      expect(doc.getElementById("stateFacts").textContent).not.toContain("Motorway Poor Visibility");
+      expect(doc.getElementById("stateFacts").textContent).not.toContain("Speed Visibility Cap");
+      expect(doc.getElementById("stateFacts").textContent).not.toContain("must not drive at 40 mph or more");
+      expect(input.value).toBe("roundabout");
+
+      t.state.settings.statePack = "CA";
+      t.renderStateFacts();
+      expect(doc.getElementById("stateFacts").textContent).not.toContain("Motorway driving in fog");
+      expect(input.value).toBe("roundabout");
     } finally {
       dom.window.close();
     }

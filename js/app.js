@@ -87,6 +87,7 @@ function extractedDeps() {
     unlock,
     save: () => save(),
     termsForPack: (packId) => termsForPack(packId),
+    topicDescriptionForPack: (categoryId, packId) => topicDescriptionForPack(categoryId, packId),
   };
 }
 if (FlashcardsUI) FlashcardsUI.init(extractedDeps());
@@ -238,6 +239,15 @@ function countryForPack(packId) {
 function termsForPack(packId) {
   const c = countryForPack(packId == null ? (typeof state !== "undefined" ? state.settings.statePack : null) : packId);
   return (c && c.terminology) || FALLBACK_TERMS;
+}
+/* Topic helper copy is jurisdiction vocabulary, not question content. The
+ * shared category description remains the fallback for modules without an
+ * override, so existing U.S. packs keep their wording byte-for-byte. */
+function topicDescriptionForPack(categoryId, packId) {
+  const terms = termsForPack(packId);
+  const overrides = terms.topicDescriptions || {};
+  const base = CATEGORIES[categoryId] || {};
+  return overrides[categoryId] || base.desc || "";
 }
 function hazardInfoForPack(packId) {
   const c = countryForPack(packId == null ? (typeof state !== "undefined" ? state.settings.statePack : null) : packId);
@@ -903,7 +913,7 @@ function startSetup(mode, focusCat) {
     }
     Object.entries(CATEGORIES).forEach(([id, c]) => {
       items.push({
-        id, icon: c.icon, name: c.name, desc: c.desc,
+        id, icon: c.icon, name: c.name, desc: topicDescriptionForPack(id),
         action: () => startPractice(shuffle(catQ(id)).slice(0, 10), c.name, "home"),
       });
     });
@@ -2698,12 +2708,13 @@ function renderStateFacts() {
   const pack = Packs.STATE_PACKS[packId];
   const source = Packs.packSource(packId);
   const country = countryForPack(packId);
+  const factLabelOverrides = (country && country.terminology && country.terminology.factLabels) || {};
   if (Guide && typeof Guide.apply === "function") {
     Guide.apply({ country });
   }
   const n = (pack.questions || []).length;
   const rows = Object.entries(pack.facts).map(([k, v]) => {
-    const label = FACT_LABELS[k] || k.replace(/([A-Z])/g, " $1").replace(/^./, c => c.toUpperCase());
+    const label = factLabelOverrides[k] || FACT_LABELS[k] || k.replace(/([A-Z])/g, " $1").replace(/^./, c => c.toUpperCase());
     return `<div class="fact-row"><span>${label}</span><b>${v}</b></div>`;
   }).join("");
   host.hidden = false;
@@ -2733,6 +2744,7 @@ function renderSources() {
     bank,
     registry: Packs.SOURCE_REGISTRY,
     packLabel: pack ? pack.name : "this pack",
+    sourceLabel: termsForPack(packId).sourceLabel,
     maxAgeDays: Packs.VERIFICATION_MAX_AGE_DAYS,
     reportUrl: "https://github.com/henrygoldsmith07-wq/road-ready/issues",
   });

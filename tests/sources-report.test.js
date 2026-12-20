@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const SRC = readFileSync(fileURLToPath(new URL("../js/sources.js", import.meta.url)), "utf8");
+const UI_SRC = readFileSync(fileURLToPath(new URL("../js/sources-ui.js", import.meta.url)), "utf8");
 
 function loadReport() {
   const dom = new JSDOM("");
@@ -199,5 +200,63 @@ describe("sources report", () => {
       registry: REGISTRY,
     });
     expect(us.footer).toMatch(/composite/i);
+  });
+});
+
+describe("sources correction guidance", () => {
+  function renderCorrection(report) {
+    const dom = new JSDOM("<div id=\"sourcesBody\"></div>");
+    new Function("window", "document", UI_SRC)(dom.window, dom.window.document);
+    dom.window.RoadReadySourcesUI.render(report);
+    return dom.window.document.querySelector(".sources-corrections").textContent;
+  }
+
+  it("uses Highway Code guidance for a GB report and its rendered correction", () => {
+    const buildReport = loadReport();
+    const report = buildReport({
+      bank: [{ id: "q1", sourceId: "uk-highway-code", sourceSection: "Rule 97" }],
+      registry: REGISTRY,
+      sourceLabel: "official Highway Code guidance",
+    });
+    expect(report.correctionSteps[0]).toContain("official Highway Code guidance");
+    expect(report.correctionSteps[0]).not.toMatch(/handbook/i);
+    expect(report.correctionSteps[0]).toContain("where a single page exists");
+
+    const correction = renderCorrection(report);
+    expect(correction).toContain("matches official Highway Code guidance");
+    expect(correction).not.toMatch(/handbook/i);
+  });
+
+  it("keeps the U.S. driver handbook label and defaults missing labels honestly", () => {
+    const buildReport = loadReport();
+    const us = buildReport({
+      bank: [{ id: "q1", sourceId: "ca-dmv-driver-handbook", sourceSection: "Parking" }],
+      registry: REGISTRY,
+      sourceLabel: "the official driver handbook",
+    });
+    expect(us.correctionSteps[0]).toContain("the official driver handbook");
+    expect(renderCorrection(us)).toContain("matches the official driver handbook");
+
+    const fallback = buildReport({ bank: [], registry: REGISTRY });
+    expect(fallback.sourceLabel).toBe("the official source");
+    expect(fallback.correctionSteps[0]).toContain("the official source");
+    expect(fallback.correctionSteps[0]).not.toContain("undefined");
+    expect(renderCorrection(fallback)).toContain("matches the official source");
+  });
+
+  it("points composite-backed answers to their named card instead of one handbook", () => {
+    const buildReport = loadReport();
+    const report = buildReport({
+      bank: [{ id: "q1", sourceId: "us-dmv-handbooks-composite" }],
+      registry: REGISTRY,
+      sourceLabel: "the official driver handbook",
+    });
+    expect(report.correctionSourceLabel).toBe("the source named on each card");
+    expect(report.correctionSteps[0]).toContain("the source named on each card");
+    expect(report.correctionSteps[0]).not.toContain("the official driver handbook");
+
+    const correction = renderCorrection(report);
+    expect(correction).toContain("matches the source named on each card");
+    expect(correction).not.toContain("matches the official driver handbook");
   });
 });
