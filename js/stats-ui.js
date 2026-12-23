@@ -43,9 +43,16 @@
     }
     const recentMocks = state.exams.slice(-3);
     if (recentMocks.length) {
-      const avg = recentMocks.reduce((t, e) => t + e.correct, 0) / recentMocks.length;
-      const size = recentMocks[0].total;
-      lines.push(`Your last ${recentMocks.length} mock${recentMocks.length === 1 ? "" : "s"} averaged ${Math.round(avg)}/${size}.`);
+      // Mocks come in different lengths (Quick Check 10, Weak Topics 20,
+      // Official Simulation 50). Raw correct counts only share a denominator
+      // when every sitting had the same length; otherwise report the mean
+      // percentage across the sittings — the same measure Core.mockAverage
+      // uses for readiness and predictions.
+      const sameLength = recentMocks.every((e) => e.total === recentMocks[0].total);
+      const average = sameLength
+        ? `${Math.round(recentMocks.reduce((t, e) => t + e.correct, 0) / recentMocks.length)}/${recentMocks[0].total}`
+        : `${Math.round(Core.mockAverage(recentMocks) * 100)}%`;
+      lines.push(`Your last ${recentMocks.length} mock${recentMocks.length === 1 ? "" : "s"} averaged ${average}.`);
     }
     lines.push(activeMis
       ? `${activeMis} recurring misconception${activeMis === 1 ? "" : "s"} remain${activeMis === 1 ? "s" : ""}.`

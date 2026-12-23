@@ -53,6 +53,12 @@ test("Progress plots official-format mocks with exact values and excludes other 
   await expect(page.locator("#mockTrendSummary")).toContainText("2 cleared their own pass bar");
   await expect(page.locator("#mockTrendSummary")).toContainText("2 other exams");
   await expect(page.locator("#mockTrendEmpty")).toBeHidden();
+  // The summary line averages like-for-like: the last three sittings mix
+  // 50-question simulations with a 10-question Quick Check, so it reports the
+  // mean percentage (83%) instead of a raw-count fraction over one sitting's
+  // total ("32/50").
+  await expect(page.locator("#progressSummary")).toContainText("Your last 3 mocks averaged 83%.");
+  await expect(page.locator("#progressSummary")).not.toContainText("32/50");
   const points = page.locator("#mockTrendChart .mock-point");
   await expect(points).toHaveCount(4);
   await expect(page.locator("#mockTrendChart .mock-point.pass")).toHaveCount(2);
