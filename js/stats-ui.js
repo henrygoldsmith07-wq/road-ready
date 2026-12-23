@@ -570,7 +570,7 @@
       })(),
       questionsSeen: bank.filter((q) => state.qstats[q.id] && state.qstats[q.id].seen > 0).length,
       studyMinutes: Math.round((state.timeStudied || 0) / 60),
-      skillsRated: Object.values(practicalLog.slice(-5).reduce((acc, s) => Object.assign(acc, s.skills || {}), {})),
+      skillsRated: practicalLog.slice(-5).reduce((acc, s) => Object.assign(acc, s.skills || {}), {}),
       bank,
     };
   }
