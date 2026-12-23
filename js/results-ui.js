@@ -106,10 +106,17 @@
       const marks = d.correct - prevMock.correct;
       const lines = [];
       lines.push(`${marks >= 0 ? "+" : ""}${marks} mark${Math.abs(marks) === 1 ? "" : "s"} versus your last mock (${prevMock.correct}/${prevMock.total}).`);
-      const prevMis = (prevMock.repeatedMisconceptions || []).length;
+      // A stored count is compared; a legacy row without one is unknown, so
+      // the comparison is skipped instead of claiming every current repeated
+      // misconception is new.
+      const prevMis = Array.isArray(prevMock.repeatedMisconceptions)
+        ? prevMock.repeatedMisconceptions.length
+        : (Number.isFinite(prevMock.repeatedMisconceptions) ? prevMock.repeatedMisconceptions : null);
       const nowMis = d.repeatedMisconceptions.length;
-      if (nowMis < prevMis) lines.push(`${prevMis - nowMis} fewer repeated mistake${prevMis - nowMis === 1 ? "" : "s"}.`);
-      else if (nowMis > prevMis) lines.push(`${nowMis - prevMis} new repeated mistake${nowMis - prevMis === 1 ? "" : "s"} since last time.`);
+      if (prevMis != null) {
+        if (nowMis < prevMis) lines.push(`${prevMis - nowMis} fewer repeated mistake${prevMis - nowMis === 1 ? "" : "s"}.`);
+        else if (nowMis > prevMis) lines.push(`${nowMis - prevMis} new repeated mistake${nowMis - prevMis === 1 ? "" : "s"} since last time.`);
+      }
       if (prevMock.coveragePct != null && d.coveragePct != null && d.coveragePct !== prevMock.coveragePct) {
         lines.push(`Coverage ${d.coveragePct - prevMock.coveragePct >= 0 ? "+" : ""}${d.coveragePct - prevMock.coveragePct}%.`);
       }
@@ -231,10 +238,21 @@
     });
     renderDebrief(debrief, isExam, (() => {
       // Previous mock for the "changes since last mock" comparison: the exam
-      // row for THIS mock is already pushed, so the one before it is last-1.
+      // row for THIS mock is already pushed, so search earlier rows. Only a
+      // sitting of the same length is comparable — marks from a 10-question
+      // quick check and a 50-question official simulation are not.
+      if (!isExam) return null;
       const exams = state.exams || [];
-      const prev = isExam && exams.length >= 2 ? exams[exams.length - 2] : null;
-      return prev ? { correct: prev.correct, total: prev.total, pct: prev.pct } : null;
+      for (let i = exams.length - 2; i >= 0; i--) {
+        if (exams[i] && exams[i].total === r.total) {
+          return {
+            correct: exams[i].correct, total: exams[i].total, pct: exams[i].pct,
+            repeatedMisconceptions: exams[i].repeatedMisconceptions,
+            coveragePct: exams[i].coveragePct,
+          };
+        }
+      }
+      return null;
     })());
 
     const grid = $("resultGrid");

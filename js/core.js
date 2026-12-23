@@ -249,6 +249,11 @@
       official: bool(e.official),
       durationSec: e.durationSec == null ? undefined : num(e.durationSec, 0, 0, 86400),
       tag: typeof e.tag === "string" ? e.tag.slice(0, 16) : undefined,
+      // Debrief comparison data: the next mock's "changes since last mock"
+      // reads these back from the previous row. Undefined on legacy rows so
+      // the comparison is skipped rather than invented.
+      repeatedMisconceptions: e.repeatedMisconceptions == null ? undefined : num(e.repeatedMisconceptions, 0, 0, 1e6),
+      coveragePct: e.coveragePct == null ? undefined : num(e.coveragePct, 0, 0, 100),
       // test-day sittings carry both sections; without these the history
       // can only show the theory line after a reload.
       theory: e.theory && typeof e.theory === "object" ? {
