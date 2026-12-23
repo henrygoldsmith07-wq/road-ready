@@ -792,6 +792,32 @@ test.describe("prospective predictions", () => {
     expect(decided[0].readinessPct).toBe(frozen[0].readinessPct);
     expect(decided[0].predictionCreatedAt).toBe(frozen[0].predictionCreatedAt);
   });
+
+  test("frozen prediction counts questions seen, not answers given", async ({ page }) => {
+    await freshApp(page);
+    await dismissOnboarding(page);
+    await page.evaluate(() => {
+      const key = "roadready.v1";
+      const s = JSON.parse(localStorage.getItem(key) || "{}");
+      s.v = 2;
+      s.qstats = {};
+      QUESTIONS.slice(0, 5).forEach((q) => {
+        s.qstats[q.id] = { seen: 8, correct: 6, wrong: 2, lastSeen: Date.now() };
+      });
+      s.answered = 40;
+      s.correctCount = 30;
+      localStorage.setItem(key, JSON.stringify(s));
+    });
+    await page.reload();
+    await dismissOnboarding(page);
+    await page.locator("#bottomNav button[data-nav='stats']").click();
+    await page.locator("details.advanced-research").locator("summary").click();
+    await page.locator("#btnFreezePrediction").click();
+    const frozen = await page.evaluate(() => JSON.parse(localStorage.getItem("roadready.v1")).predictions);
+    expect(frozen).toHaveLength(1);
+    expect(frozen[0].questionsSeen).toBe(5);
+    expect(frozen[0].coveragePct).toBe(1);
+  });
 });
 
 test.describe("practical drive log", () => {

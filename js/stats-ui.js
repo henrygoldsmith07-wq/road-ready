@@ -568,7 +568,7 @@
         const s = Core.mockStability(state.exams, 3);
         return s == null ? null : Math.round(s * 100);
       })(),
-      questionsSeen: state.answered,
+      questionsSeen: bank.filter((q) => state.qstats[q.id] && state.qstats[q.id].seen > 0).length,
       studyMinutes: Math.round((state.timeStudied || 0) / 60),
       skillsRated: Object.values(practicalLog.slice(-5).reduce((acc, s) => Object.assign(acc, s.skills || {}), {})),
       bank,
