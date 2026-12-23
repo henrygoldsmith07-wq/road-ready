@@ -1426,6 +1426,7 @@ function onSimHazardComplete(h) {
     official: true, tag: "test-day",
     theory: { correct: t.correct, total: t.total, minCorrect: t.minCorrect },
     hazard: { pts: h.totalPts, max: h.maxScore, passPts },
+    ...examComparisonFields(t.answers),
   });
   if (state.exams.length > Core.MAX_EXAM_HISTORY) state.exams = state.exams.slice(-Core.MAX_EXAM_HISTORY);
   save();
@@ -1571,6 +1572,23 @@ function nextQuestion() {
   if (session.i >= session.questions.length) finishSession();
   else { persistSession(); renderQuiz(); }
 }
+/* Debrief comparison data stored on each exam row: the next mock's "changes
+ * since last mock" reads these back. Same definition as Coach.mockDebrief's
+ * repeatedMisconceptions (active misconceptions missed in this sitting) and
+ * Core.bankCoverage. */
+function examComparisonFields(answers) {
+  const bankById = new Map(bank.map((q) => [q.id, q]));
+  const missedConcepts = new Set((answers || [])
+    .filter((a) => !a.right)
+    .map((a) => bankById.get(a.qid))
+    .filter(Boolean)
+    .map((q) => Core.conceptKeyOf(q)));
+  return {
+    repeatedMisconceptions: Coach.activeMisconceptions(state.misconceptions)
+      .filter((m) => missedConcepts.has(m.key)).length,
+    coveragePct: Math.round(Core.bankCoverage(bank, state.qstats) * 100),
+  };
+}
 function finishSession(timedOut) {
   if (!session || session.finished) return;
   session.finished = true;
@@ -1637,7 +1655,7 @@ function finishSession(timedOut) {
     const g = Core.gradeExam(correct, total, passMark);
     const pass = g.pass && (!bp || total === bp.questionCount);
     const startLimitSecs = bp && bp.timeLimitMin ? bp.timeLimitMin * 60 : Core.timeLimitSecs(total);
-    state.exams.push({ date: Date.now(), label: session.label, pct: g.pct, correct, total, pass, durationSec: Core.elapsedExamSecs(startLimitSecs, session.timeLeft), official: !!bp, tag: session.tag || undefined });
+    state.exams.push({ date: Date.now(), label: session.label, pct: g.pct, correct, total, pass, durationSec: Core.elapsedExamSecs(startLimitSecs, session.timeLeft), official: !!bp, tag: session.tag || undefined, ...examComparisonFields(session.answers) });
     if (state.exams.length > Core.MAX_EXAM_HISTORY) state.exams = state.exams.slice(-Core.MAX_EXAM_HISTORY);
     save();
     checkProgressAchievements();

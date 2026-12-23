@@ -1223,6 +1223,7 @@ function mockDebrief(input) {
   return {
     correct, total: answers.length,
     scorePct: answers.length ? correct / answers.length : 0,
+    coveragePct: Math.round(CoachCore.bankCoverage(bank, qstats) * 100),
     topicBreakdown,
     conceptWeaknesses,
     repeatedMisconceptions,
