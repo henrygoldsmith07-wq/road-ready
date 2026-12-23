@@ -793,7 +793,7 @@ test.describe("prospective predictions", () => {
     expect(decided[0].predictionCreatedAt).toBe(frozen[0].predictionCreatedAt);
   });
 
-  test("frozen prediction counts questions seen, not answers given", async ({ page }) => {
+  test("frozen prediction counts questions seen and keeps the skill ratings map", async ({ page }) => {
     await freshApp(page);
     await dismissOnboarding(page);
     await page.evaluate(() => {
@@ -806,6 +806,9 @@ test.describe("prospective predictions", () => {
       });
       s.answered = 40;
       s.correctCount = 30;
+      s.practical = {
+        log: [{ date: Date.now(), minutes: 30, conditions: [], roadTypes: [], skills: { mirrors: "good", "roundabout-entry-lane": "ok" }, notes: "" }],
+      };
       localStorage.setItem(key, JSON.stringify(s));
     });
     await page.reload();
@@ -817,6 +820,7 @@ test.describe("prospective predictions", () => {
     expect(frozen).toHaveLength(1);
     expect(frozen[0].questionsSeen).toBe(5);
     expect(frozen[0].coveragePct).toBe(1);
+    expect(frozen[0].skillsRated).toEqual({ mirrors: "good", "roundabout-entry-lane": "ok" });
   });
 });
 

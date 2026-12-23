@@ -2,7 +2,9 @@
  * the active bank, not total answers given. The snapshot pairs questionsSeen
  * with coveragePct (distinct seen / bank), so counting repeats made the two
  * fields contradict each other and overstated the frozen prediction and
- * outcome journal ("40 questions" seen at 25% coverage of a 20-question bank). */
+ * outcome journal ("40 questions" seen at 25% coverage of a 20-question bank).
+ * The snapshot also carries the skill→rating map from the practical log;
+ * passing only its values lost the skill ids in the frozen prediction. */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -67,5 +69,17 @@ describe("prediction snapshot questions seen", () => {
     expect(state.predictions[0].outcome.result).toBe("pass");
     expect(state.outcomes).toHaveLength(1);
     expect(state.outcomes[0].questionsSeen).toBe(5);
+  });
+
+  it("freezes the skill→rating map, not an array of rating values", () => {
+    const state = stateWith();
+    state.practical = {
+      log: [{ date: 1, minutes: 30, skills: { mirrors: "good", "roundabout-entry-lane": "ok" } }],
+    };
+    const ui = makeUI(state, bank);
+    const snap = ui.predictionSnapshot();
+    expect(snap.skillsRated).toEqual({ mirrors: "good", "roundabout-entry-lane": "ok" });
+    const frozen = ui.freezeOfficialPrediction();
+    expect(frozen.skillsRated).toEqual({ mirrors: "good", "roundabout-entry-lane": "ok" });
   });
 });
