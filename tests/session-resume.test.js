@@ -25,6 +25,15 @@ describe("resumed exam clock", () => {
     expect(Core.resumeTimeLeftSecs(600, undefined, Date.now())).toBe(600);
     expect(Core.resumeTimeLeftSecs(null, 0, Date.now())).toBe(0);
   });
+
+  it("returns whole seconds so a resumed timer never renders a fractional second", () => {
+    const savedAt = 1_000_000;
+    expect(Core.resumeTimeLeftSecs(600, savedAt, savedAt + 400)).toBe(600);
+    expect(Core.resumeTimeLeftSecs(600, savedAt, savedAt + 1_400)).toBe(599);
+    expect(Core.resumeTimeLeftSecs(600, savedAt, savedAt + 599_600)).toBe(1);
+    expect(Core.resumeTimeLeftSecs(600, savedAt, savedAt + 600_000)).toBe(0);
+    expect(Number.isInteger(Core.resumeTimeLeftSecs(3420, savedAt, savedAt + 630))).toBe(true);
+  });
 });
 
 describe("resume snapshots", () => {
@@ -186,6 +195,24 @@ describe("live resume (app.js integration)", () => {
     expect(t.session.i).toBe(2);
     expect(t.session.questions[t.session.i].id).toBe(ids[2]);
     expect(t.session.answers.length).toBe(2); // no phantom answer added
+  });
+
+  it("renders a whole-second timer immediately after resuming an exam", () => {
+    const ids = realIds.slice(0, 3);
+    t.state.settings.statePack = "generic";
+    const built = Core.buildResumeSnapshot({
+      mode: "exam", label: "Mock Exam", backTo: "home", pack: "generic",
+      qids: ids, i: 0, answers: [], timeLeft: 600, savedAt: Date.now() - 400,
+    });
+    const r = Core.parseResumeSnapshot(JSON.stringify(built), {
+      pack: "generic", nowMs: Date.now(), resolve: () => true,
+    });
+    expect(r.ok).toBe(true);
+    t.pendingResume = r.snapshot;
+    t.resumeSnapshot();
+    const timer = dom.window.document.getElementById("qTimer").textContent.trim();
+    expect(timer).toMatch(/^\d+:\d{2}$/);
+    if (t.session && t.session.timerId) dom.window.clearInterval(t.session.timerId);
   });
 
   it("skips duplicates correctly for requeued questions", () => {

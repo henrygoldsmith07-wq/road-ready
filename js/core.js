@@ -2214,14 +2214,16 @@ function reviewSched(sched, right, nowMs, quality) {
    * Time left when a saved exam is resumed. The snapshot stores the remaining
    * seconds at write time AND when it was written; a reload minutes later must
    * not hand the learner those minutes back. Missing/old savedAt falls back to
-   * the stored seconds for older snapshots that never recorded it.
+   * the stored seconds for older snapshots that never recorded it. Whole
+   * seconds (rounded up, like examTimeLeftSecs) so the resumed timer never
+   * renders a fractional second before its first tick.
    */
   function resumeTimeLeftSecs(timeLeft, savedAt, nowMs) {
     const base = num(timeLeft, 0, 0, 86400);
     const at = num(savedAt, 0, 0, 8.64e15);
-    if (!at) return base;
+    if (!at) return Math.ceil(base);
     const elapsed = Math.max(0, num(nowMs, Date.now(), 0, 8.64e15) - at) / 1000;
-    return Math.max(0, base - elapsed);
+    return Math.ceil(Math.max(0, base - elapsed));
   }
 
   /**
