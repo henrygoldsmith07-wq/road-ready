@@ -20,7 +20,7 @@ async function freshApp(page) {
   return errors;
 }
 
-test("the Stats print action builds a one-page sheet from measured weak areas", async ({ page }) => {
+test("the Stats print action builds a one-page sheet from measured weak areas", async ({ page, browserName }) => {
   const errors = await freshApp(page);
   const expected = await page.evaluate(() => {
     const raw = JSON.parse(localStorage.getItem("roadready.v1") || "{}");
@@ -62,13 +62,17 @@ test("the Stats print action builds a one-page sheet from measured weak areas", 
   expect(await page.locator("#wpsWeak").evaluate((el) => window.getComputedStyle(el).listStyle)).toContain("none");
 
   // Real print rendering: Chromium's PDF must be exactly one A4 page.
-  const pdf = await page.pdf({ format: "A4", printBackground: true });
-  const pages = pdf.toString("latin1").match(/\/Count\s+(\d+)/);
-  expect(pages && Number(pages[1])).toBe(1);
+  // page.pdf() is Chromium-only (Playwright API); WebKit still runs the
+  // print-media checks above.
+  if (browserName === "chromium") {
+    const pdf = await page.pdf({ format: "A4", printBackground: true });
+    const pages = pdf.toString("latin1").match(/\/Count\s+(\d+)/);
+    expect(pages && Number(pages[1])).toBe(1);
+  }
   expect(errors).toEqual([]);
 });
 
-test("a full sheet with the maximum five weak areas still fits one page", async ({ page }) => {
+test("a full sheet with the maximum five weak areas still fits one page", async ({ page, browserName }) => {
   const errors = await freshApp(page);
   await page.evaluate(() => {
     const raw = JSON.parse(localStorage.getItem("roadready.v1") || "{}");
@@ -92,8 +96,10 @@ test("a full sheet with the maximum five weak areas still fits one page", async 
   expect(await page.locator("#wpsWeak li").count()).toBe(5);
 
   await page.emulateMedia({ media: "print" });
-  const pdf = await page.pdf({ format: "A4", printBackground: true });
-  const pages = pdf.toString("latin1").match(/\/Count\s+(\d+)/);
-  expect(pages && Number(pages[1])).toBe(1);
+  if (browserName === "chromium") {
+    const pdf = await page.pdf({ format: "A4", printBackground: true });
+    const pages = pdf.toString("latin1").match(/\/Count\s+(\d+)/);
+    expect(pages && Number(pages[1])).toBe(1);
+  }
   expect(errors).toEqual([]);
 });
