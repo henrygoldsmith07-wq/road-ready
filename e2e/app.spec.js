@@ -336,6 +336,34 @@ test.describe("practice flow", () => {
   });
 });
 
+test.describe("reported issue dates", () => {
+  // A report filed at 19:30 in Los Angeles is already the next day in UTC.
+  test.use({ timezoneId: "America/Los_Angeles" });
+
+  test("shows the local day a report was filed, not the UTC day", async ({ page }) => {
+    await freshApp(page);
+    await dismissOnboarding(page);
+    await page.evaluate(() => {
+      const key = "roadready.v1";
+      const s = JSON.parse(localStorage.getItem(key) || "{}");
+      s.v = 2;
+      s.issueReports = {
+        [QUESTIONS[0].id]: { kind: "typo", note: "late evening report", at: Date.UTC(2026, 0, 2, 3, 30) },
+      };
+      localStorage.setItem(key, JSON.stringify(s));
+    });
+    await page.reload();
+    await dismissOnboarding(page);
+    await page.locator("#qaReview").click();
+    await expect(page.locator("#view-review")).toHaveClass(/active/);
+    const card = page.locator("#reportedIssues");
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("late evening report");
+    await expect(card).toContainText("(2026-01-01)");
+    await expect(card).not.toContainText("(2026-01-02)");
+  });
+});
+
 test.describe("mock exam", () => {
   test("quick check runs timed, submits, shows results", async ({ page }) => {
     await freshApp(page);

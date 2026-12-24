@@ -291,7 +291,7 @@
       const detail = document.createElement("span");
       detail.textContent = (it.question ? it.question.q : `Question ${it.qid}`)
         + (it.note ? ` — “${it.note}”` : "")
-        + ` (${new Date(it.at).toISOString().slice(0, 10)})`;
+        + ` (${Core.localDay(it.at)})`;
       li.append(label, detail);
       const actions = document.createElement("div");
       actions.className = "rg-actions";
@@ -327,7 +327,7 @@
     copyBtn.textContent = "Copy summary for the maintainer";
     on(copyBtn, "click", () => {
       const summary = JSON.stringify(items.map((it) => ({
-        id: it.qid, kind: it.kind, note: it.note, reported: new Date(it.at).toISOString().slice(0, 10),
+        id: it.qid, kind: it.kind, note: it.note, reported: Core.localDay(it.at),
         question: it.question ? it.question.q : null,
         answer: it.question ? it.question.choices[it.question.a] : null,
       })), null, 2);
