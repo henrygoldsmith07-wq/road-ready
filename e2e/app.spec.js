@@ -336,6 +336,48 @@ test.describe("practice flow", () => {
   });
 });
 
+test.describe("session delta", () => {
+  test("shows what the last session changed on the results summary and the Today Plan", async ({ page }) => {
+    await freshApp(page);
+    await dismissOnboarding(page);
+    // 15 of the 625 universal questions seen = 2.4% coverage (rounds to 2%).
+    // One more unseen answer moves coverage to 16/625 = 2.56% (rounds to 3%).
+    await page.evaluate(() => {
+      const key = "roadready.v1";
+      const s = JSON.parse(localStorage.getItem(key) || "{}");
+      s.v = 2;
+      s.qstats = {};
+      QUESTIONS.filter((q) => !q.jurisdiction && q.cat !== "signs").slice(0, 15).forEach((q) => {
+        s.qstats[q.id] = { seen: 1, correct: 1, wrong: 0, lastSeen: Date.now() };
+      });
+      localStorage.setItem(key, JSON.stringify(s));
+    });
+    await page.reload();
+    await dismissOnboarding(page);
+    await page.locator("#topicBrowser").evaluate((d) => { d.open = true; });
+    await page.locator("#topicGrid .topic-card").first().click();
+    await expect(page.locator("#view-quiz")).toHaveClass(/active/);
+    const disp = await page.evaluate(() => {
+      const text = document.getElementById("qText").textContent.trim();
+      const q = QUESTIONS.find((x) => x.q.trim() === text);
+      const correct = q.choices[q.a];
+      return [...document.querySelectorAll("#choices .choice-text")]
+        .findIndex((e) => e.textContent === correct);
+    });
+    expect(disp).toBeGreaterThanOrEqual(0);
+    await page.locator("#choices .choice").nth(disp).click();
+    await expect(page.locator("#feedback")).toBeVisible();
+    await page.locator("#btnNext").click();
+    await page.locator("#btnQuit").click();
+    await expect(page.locator("#view-results")).toHaveClass(/active/);
+    await expect(page.locator("#sessionSummary")).toContainText("Coverage +1%");
+    await page.locator("#btnHomeR").click();
+    await expect(page.locator("#view-home")).toHaveClass(/active/);
+    await expect(page.locator("#planChanged")).toBeVisible();
+    await expect(page.locator("#planChanged")).toContainText("Since your last session: Coverage 2% → 3%");
+  });
+});
+
 test.describe("reported issue dates", () => {
   // A report filed at 19:30 in Los Angeles is already the next day in UTC.
   test.use({ timezoneId: "America/Los_Angeles" });

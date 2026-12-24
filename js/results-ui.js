@@ -274,6 +274,7 @@
         misconceptions: state.misconceptions,
         byId: (id) => getQuestion(id),
         sessionStartedAt: session.startedAt || (Date.now() - 3600000),
+        prevSnapshot: (state.coach && state.coach.lastSnapshot) || null,
         snapshot: Coach.buildSnapshot({
           bank, qstats: state.qstats, misconceptions: state.misconceptions,
           questionsAnswered: state.answered, nowMs: Date.now(),

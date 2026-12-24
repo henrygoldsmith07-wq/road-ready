@@ -1129,6 +1129,7 @@ function resumeSnapshot() {
     skipped: snap.skipped || 0,
     baseCount: snap.baseCount || qs.length,
     requeued: {}, official: !!blueprint, blueprint,
+    resumed: true,
   };
   pendingResume = null;
   beginQuiz();
@@ -1451,6 +1452,18 @@ function beginQuiz() {
   // Freeze the promised set size before any repair question can be appended.
   // The results summary counts against this, not against the grown queue.
   if (session && !session.baseCount) session.baseCount = session.questions.length;
+  // Session-over-session delta: remember the state the session started from,
+  // so the Today Plan can say what the last session changed and the results
+  // summary can report the session's coverage movement. A resumed session
+  // keeps the snapshot its original start wrote.
+  if (session && !session.resumed && Coach && state && state.coach) {
+    state.coach.lastSnapshot = Coach.buildSnapshot({
+      bank, qstats: state.qstats, misconceptions: state.misconceptions, nowMs: Date.now(),
+      lastMockPct: state.exams.length ? state.exams[state.exams.length - 1].pct : null,
+      questionsAnswered: state.answered,
+    });
+    save();
+  }
   persistSession();
   $("qTimer").hidden = session.mode !== "exam";
   $("btnFlag").hidden = false;
