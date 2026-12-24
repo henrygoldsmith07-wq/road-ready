@@ -2490,10 +2490,10 @@ function reviewSched(sched, right, nowMs, quality) {
 
   /** Curve row matching a readiness percentage. Accepts curve object or raw samples. */
   function calibrationRowFor(curveOrSamples, readinessPct, opts) {
-    const builtCurve = Array.isArray(curveOrSamples) && curveOrSamples.length && curveOrSamples[0].buckets
+    const curve = curveOrSamples && curveOrSamples.buckets
       ? curveOrSamples
-      : calibrationCurve(curveOrSamples, opts).buckets;
-    return builtCurve.find((row) => row.bucket === progressBucket(readinessPct)) || null;
+      : calibrationCurve(curveOrSamples, opts);
+    return curve.buckets.find((row) => row.bucket === progressBucket(readinessPct)) || null;
   }
 
   /**
