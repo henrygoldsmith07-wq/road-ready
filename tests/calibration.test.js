@@ -25,6 +25,29 @@ describe("calibrationCurve", () => {
   });
 });
 
+describe("calibrationRowFor", () => {
+  const pairs = Array.from({ length: 10 }, (_, i) => [85, i < 9 ? "pass" : "fail"]);
+
+  it("accepts a curve object from calibrationCurve", () => {
+    const curve = Core.calibrationCurve(samples(pairs));
+    const row = Core.calibrationRowFor(curve, 85);
+    expect(row.bucket).toBe("80–89%");
+    expect(row.n).toBe(10);
+    expect(row.passRate).toBeCloseTo(0.9);
+  });
+
+  it("accepts raw samples and returns the same row", () => {
+    const row = Core.calibrationRowFor(samples(pairs), 85);
+    expect(row.bucket).toBe("80–89%");
+    expect(row.n).toBe(10);
+    expect(row.passRate).toBeCloseTo(0.9);
+  });
+
+  it("returns null when the curve has no row for the bucket", () => {
+    expect(Core.calibrationRowFor({ scope: "all", buckets: [] }, 85)).toBe(null);
+  });
+});
+
 describe("readinessNarrative honesty branches", () => {
   it("insufficient data → plain estimate wording, no probability claim", () => {
     const n = Core.readinessNarrative({
