@@ -864,7 +864,7 @@ function startSetup(mode, focusCat) {
   quizBackTarget = "home";
   $("setupTitle").textContent = mode === "practice" ? "Practice" : "Mock Exam";
   const _setupTerms = termsForPack();
-  $("setupSub").textContent = mode === "practice" ? "Pick a topic — or drill smart with adaptive mix." : `Timed ${_setupTerms.agencyShort}-style ${_setupTerms.examName} — real exam conditions, no feedback until the end.`;
+  $("setupSub").textContent = mode === "practice" ? "Pick a topic, or start a mixed set." : `Timed ${_setupTerms.agencyShort}-style ${_setupTerms.examName} — real exam conditions, no feedback until the end.`;
   const list = $("setupList");
   list.innerHTML = "";
   if (mode === "practice") {

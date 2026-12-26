@@ -94,8 +94,11 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
   flex: none;
 }
 .icon-btn:hover { color: var(--text); border-color: var(--line-strong); }
-.topbar-actions { display: flex; align-items: center; gap: 8px; }
+.topbar-actions { display: flex; align-items: center; gap: 8px; position: relative; }
+/* Offline is an exception state, so it overlays the topbar instead of pushing
+   the brand around when the connection drops. */
 .net-pill {
+  position: absolute; right: 52px; top: 50%; transform: translateY(-50%);
   font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
   border: 1px solid var(--line-strong); border-radius: 999px; padding: 4px 9px;
   color: var(--muted); background: var(--card); white-space: nowrap;
@@ -268,12 +271,15 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
 .topic-foot { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
 .topic-foot .link { font-weight: 600; display: inline-flex; align-items: center; gap: 3px; }
 
-.badge { font-size: 10.5px; font-weight: 700; border-radius: 20px; padding: 2px 8px; border: 1px solid var(--line-strong); color: var(--muted); }
-.weak-list li {
-  display: flex; justify-content: space-between; align-items: center; padding: 8px 0;
-  border-bottom: 1px solid var(--line); font-size: 13.5px;
-}
+.rg-count, .weak-count { color: var(--muted); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.weak-list li { border-bottom: 1px solid var(--line); font-size: 13.5px; }
 .weak-list li:last-child { border-bottom: 0; }
+.weak-list li.muted { padding: 8px 0; }
+.weak-row {
+  display: flex; justify-content: space-between; align-items: center; width: 100%;
+  padding: 10px 0; background: none; border: 0; text-align: left; font-size: inherit; color: inherit;
+}
+.weak-row:hover b { text-decoration: underline; }
 .weak-list b { font-variant-numeric: tabular-nums; }
 .disclaimer {
   color: var(--muted); font-size: 12px; margin-top: 24px; text-align: center;
@@ -336,7 +342,7 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
 .sign-frame.small { display: inline-flex; margin: 0 14px 0 0; align-items: flex-start; flex-shrink: 0; }
 .question-text { font-size: 17.5px; font-weight: 700; line-height: 1.4; margin-bottom: 16px; letter-spacing: -0.01em; }
 .case-card {
-  border: 1px solid var(--line-strong); border-left-width: 4px; border-radius: 8px;
+  border: 1px solid var(--line-strong); border-radius: 8px;
   background: var(--card2);
   padding: 10px 12px; margin: 0 0 12px; font-size: 14px; line-height: 1.5;
 }
@@ -404,15 +410,20 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
 .rg-items li { font-size: 12.5px; line-height: 1.55; }
 .rg-items li b { font-weight: 700; }
 .rg-items li span { color: var(--muted); display: block; }
+.rg-report-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.rg-report-main { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 0; font: inherit; color: inherit; }
+button.rg-report-main:hover b { text-decoration: underline; }
+.rg-report-row .rg-actions { margin-top: 0; flex: none; }
 .rg-drill { min-height: 40px; }
 .review-details summary { cursor: pointer; font-size: 13px; font-weight: 700; margin: 12px 0 8px; }
 
 /* sign flashcard stage pill */
-.stage-pill[data-stage="new"] { color: var(--muted); }
-.stage-pill[data-stage="learning"] { color: var(--text); }
-.stage-pill[data-stage="familiar"] { color: var(--text); }
-.stage-pill[data-stage="mastered"] { color: var(--ok, var(--text)); font-weight: 700; }
-.stage-pill[data-stage="due"] { color: var(--warn, var(--text)); font-weight: 700; }
+.stage-label { font-size: 12px; font-weight: 700; }
+.stage-label[data-stage="new"] { color: var(--muted); }
+.stage-label[data-stage="learning"] { color: var(--text); }
+.stage-label[data-stage="familiar"] { color: var(--text); }
+.stage-label[data-stage="mastered"] { color: var(--ok, var(--text)); font-weight: 700; }
+.stage-label[data-stage="due"] { color: var(--warn, var(--text)); font-weight: 700; }
 .source-link {
   display: inline-flex; align-items: center; margin-top: 9px;
   color: var(--text); font-size: 11.5px; font-weight: 600;
@@ -876,10 +887,9 @@ kbd {
 .state-source { border-top: 1px solid var(--line); padding-top: 10px; width: 100%; }
 
 /* outcome journal (calibration beta) */
-.beta-pill {
-  font-size: 10px; font-weight: 700; letter-spacing: .06em;
-  color: var(--muted); border: 1px solid var(--line-strong);
-  border-radius: 999px; padding: 2px 8px; vertical-align: middle; margin-left: 6px;
+.heading-note {
+  font-size: 10.5px; font-weight: 600;
+  color: var(--muted); vertical-align: middle; margin-left: 6px;
 }
 .outcome-row { display:flex; justify-content:space-between; gap:10px; padding:7px 2px; border-bottom:1px solid var(--line); font-size:13px; }
 .outcome-row:last-of-type { border-bottom:0; }
@@ -905,12 +915,11 @@ kbd {
 
 
 
-/* photo question badge */
-.photo-badge {
+/* photo question label */
+.photo-label {
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
-  color: var(--accent); border: 1px solid var(--line-strong); border-radius: 999px;
-  padding: 3px 9px; margin-bottom: 8px;
+  color: var(--muted); margin-bottom: 8px;
 }
 
 /* practical drive log */
@@ -981,7 +990,7 @@ kbd {
 .today-plan.dominant { border: 2px solid var(--line-strong); padding: 18px 18px 20px; }
 .today-plan .plan-detail { font-size: 13px; line-height: 1.55; margin-top: 4px; }
 .today-plan .plan-amount { margin-top: 8px; font-size: 12.5px; font-weight: 800; letter-spacing: .02em; }
-.today-plan .plan-noticed { margin-top: 10px; font-size: 13px; line-height: 1.55; padding: 9px 12px; border-left: 3px solid var(--line-strong); background: transparent; }
+.today-plan .plan-noticed { margin-top: 10px; font-size: 13px; line-height: 1.55; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; }
 .today-plan .plan-why { margin-top: 8px; font-size: 12.5px; color: var(--muted); line-height: 1.55; }
 .today-plan .plan-goal { margin-top: 8px; font-size: 12.5px; font-weight: 700; line-height: 1.55; }
 .plan-evidence { margin-top: 8px; font-size: 12px; }
@@ -1015,7 +1024,7 @@ kbd {
 .cm-facts { margin: 8px 0; padding-left: 18px; }
 .cm-facts li { font-size: 12px; line-height: 1.6; color: var(--muted); }
 .cm-action { margin-top: 2px; }
-.cm-learn { margin: 9px 0 4px; border-left: 2px solid var(--line-strong); padding: 2px 0 2px 10px; }
+.cm-learn { margin: 9px 0 4px; padding: 2px 0; }
 .cm-rule { margin: 0; font-size: 12.5px; line-height: 1.55; }
 .cm-trap { margin: 5px 0 0; font-size: 12px; line-height: 1.55; color: var(--muted); }
 .cm-source { margin: 6px 0 0; }
@@ -1024,7 +1033,7 @@ kbd {
 /* ---------- Weakness Centre (Review Missed) ---------- */
 .rg-actions { display: flex; gap: 6px; margin-top: 7px; flex-wrap: wrap; }
 .rg-actions .btn { min-height: 36px; font-size: 11.5px; padding: 6px 11px; }
-.rg-rule-note { display: block; margin-top: 7px; font-size: 12px; line-height: 1.55; padding: 8px 11px; border-left: 2px solid var(--line-strong); }
+.rg-rule-note { display: block; margin-top: 7px; font-size: 12px; line-height: 1.55; padding: 8px 11px; border: 1px solid var(--line); border-radius: 8px; }
 .rg-rule-note p { margin: 0 0 6px; }
 .rg-rule-note p:last-of-type { margin-bottom: 2px; }
 .rg-rule-note .source-link { margin-top: 4px; }
@@ -1057,6 +1066,8 @@ kbd {
 .resume-text { font-size: 13.5px; line-height: 1.5; }
 .resume-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .tab-stale-box { border-color: var(--bad, var(--line-strong)); }
+#tabStaleBanner { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; padding: 12px 16px; pointer-events: none; }
+#tabStaleBanner .tab-stale-box { margin: 0 auto; max-width: 720px; pointer-events: auto; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); }
 .commute-controls { display: grid; gap: 10px; }
 .commute-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .commute-list { display: grid; gap: 8px; margin-top: 12px; }

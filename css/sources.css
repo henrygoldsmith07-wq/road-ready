@@ -50,13 +50,15 @@
 
 .source-badge {
   flex: 0 0 auto; white-space: nowrap;
-  padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line-strong);
   font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
-  color: var(--text);
+  color: var(--muted);
 }
 /* The composite basis is the one that needs the eye: it is not one official
- * document, and the badge says so wherever it appears. */
-.source-badge.is-basis { border-style: dashed; color: var(--muted); }
+ * document, so it is the only source label that keeps a pill. */
+.source-badge.is-basis {
+  padding: 3px 9px; border-radius: 999px; border: 1px dashed var(--line-strong);
+  color: var(--muted);
+}
 
 .source-facts {
   margin: 0; display: grid; grid-template-columns: max-content 1fr;
