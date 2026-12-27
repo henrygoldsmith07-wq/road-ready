@@ -284,15 +284,19 @@
       const li = document.createElement("li");
       li.className = "rg-report-row";
       const clickable = !it.stale && it.question;
-      const main = document.createElement(clickable ? "button" : "div");
-      main.className = "rg-report-main";
+      let main;
       if (clickable) {
-        main.type = "button";
-        on(main, "click", () => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        on(btn, "click", () => {
           const q = getQuestion(it.qid);
           if (q) startPractice([q], "Reported question", "review");
         });
+        main = btn;
+      } else {
+        main = document.createElement("div");
       }
+      main.className = "rg-report-main";
       const label = document.createElement("b");
       const kindLabel = (Core.ISSUE_KIND_LABELS || {})[it.kind] || it.kind;
       label.textContent = it.stale ? `${kindLabel} · no longer in the bank` : kindLabel;
