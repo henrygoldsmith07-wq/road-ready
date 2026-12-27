@@ -1,0 +1,41 @@
+# Design rules — unslopping the Road Ready UI
+
+Source: @gkurttech, "How to unslop your UI, part 1 — 10 things that make an interface look AI-generated, and how to fix each one" (https://x.com/gkurttech/status/2136014514784989589). Henry's directive, 24 Dec 2026: every interface we build or improve follows these ten rules.
+
+## The ten rules
+
+1. **No colored left borders.** No accent bar on the left of a card, row, callout or alert. Use spacing, weight, a neutral border or a plain background instead.
+2. **Delete extra text.** Cut every word that does not help the learner act or understand: helper sentences that repeat the label, eyebrows, subtitles under headings, "please note", filler.
+3. **Never nest modals.** One layer only: inline expansion, a popover, a separate view or a sheet — never a dialog opened from inside a dialog.
+4. **Write plain copy.** Short, concrete, human words. No jargon, no marketing voice, no "seamlessly", "effortlessly", "unlock", "supercharge", no exclamation marks. Say what the thing does and what happens next.
+5. **Critique it, then delete more.** After the first pass, review the screen like a picky designer: name what is unnecessary and remove it. Repeat until nothing is left that does not earn its place.
+6. **Badges are for exceptions.** Status pills, chips and badges only for the unusual state (e.g. "Offline", "Reference basis"), not for every row. Normal states are plain text; a badge on everything means nothing.
+7. **No layout shift.** Reserve space for images, fonts, async data and banners so nothing jumps when content loads or state changes.
+8. **Make the full row clickable.** A list row is one target — the whole row is the link or button (with hover/focus state), not a small "View" button repeated on the right.
+9. **Study real apps.** Copy the patterns of real, well-made products in the niche (Linear, Stripe, Notion, Vercel, Apple) — spacing, type scale, table density, empty states — instead of inventing a look.
+10. **Use one skeleton.** One loading skeleton style across the app (same shape language, same shimmer or none, same radius), matching the real content's layout — not a different placeholder per screen.
+
+## How Road Ready applies them
+
+- **Neutral borders only.** Cards, callouts and notes use a full 1px neutral border (`--line` / `--line-strong`) or spacing and weight. No `border-left` accent bars anywhere in `css/`.
+- **Plain text for normal states.** Counts (weak spots, weakness groups, reported issues) are plain muted text (`.weak-count`, `.rg-count`). Pills are reserved for exceptions: `#netPill` "Offline", `.source-badge.is-basis` "Reference basis", and the quiz control pills (`#qCounter`, `#qTimer`, `#btnTTS`, `#btnFlag`, `#btnReport` — controls, not status badges). Section notes (`not a pass prediction`, `calibration`, `internal`, `research`) are plain muted text (`.heading-note`); the flashcard stage (`#fcStage`) and the photo label are plain text too.
+- **Full-row targets.** Weak-spot rows (`#weakList .weak-row`) and reported-issue rows (`#reportedIssues .rg-report-main`) are buttons that fill the row; the only separate action is "Withdraw" on a report. Topic cards, mastery rows, commute items and setup rows are already full-row buttons.
+- **No layout shift.** `#netPill` overlays the topbar instead of resizing the brand. Fonts are system fonts (no `@font-face`), icons are inline SVG, and every view renders synchronously from local state, so there is no async content to reserve space for. Two accepted exceptions, both rare state changes rather than load-time shifts: the cross-tab warning `#tabStaleBanner` stays in normal flow because a fixed overlay covers the quiz Next button and the bottom nav (`e2e/cross-tab-guard.spec.js` caught it), and the install row in Settings appears only when the browser offers installation.
+- **One skeleton: none.** Road Ready has no loading skeletons because no view waits on the network — practice, exams, flashcards, review and progress all render synchronously from `localStorage`. The only async content is the one-time Great Britain bank download, which shows a plain text status line. If a future view ever needs a placeholder, it uses one skeleton style matching the final layout, documented here.
+- **No nested modals.** `#onboarding` is the only modal (`role="dialog" aria-modal="true"`). The report-a-problem pane is inline inside the quiz card; hazard intro, verdict and results are in-view overlays; settings is a view, not a dialog.
+- **Plain copy.** No "unlock", no exclamation marks, no jargon. Setup says "Pick a topic, or start a mixed set."; the study survey says "Rate all N topics to start the baseline exam".
+
+## Audit (24 Dec 2026)
+
+| # | Rule | Before | After |
+|---|---|---|---|
+| 1 | No colored left borders | `css/styles.css` `.case-card` `border-left-width: 4px`, `.today-plan .plan-noticed` `border-left: 3px`, `.cm-learn` `border-left: 2px`, `.rg-rule-note` `border-left: 2px` | Left bars removed; callouts use a full neutral border or plain spacing |
+| 2 | Delete extra text | `index.html` `#setupSub` default, Drive Log subtitle, guide subtitle, finder hint, sources-entry paragraph, sources view-sub, settings-launch note, settings view-sub, report-pane helper, evidence note; `js/review-ui.js` reported-issues why | Defaults removed or trimmed to one fact; reported-issues why deleted; weakness-group one-liners kept (they explain the category) |
+| 3 | Never nest modals | Compliant | Unchanged |
+| 4 | Write plain copy | `js/study-ui.js` "unlock the baseline exam"; `js/app.js` "drill smart with adaptive mix"; `index.html` default "You passed!" | "start the baseline exam"; "Pick a topic, or start a mixed set."; "Results" |
+| 5 | Critique it, then delete more | — | Second pass: removed unused `.badge` CSS, the redundant reported-issues why and the repeated "Practice this question" button (the row is the target) |
+| 6 | Badges only for exceptions | `badge warn` counts in `js/review-ui.js` and `#weakBadge`; `beta-pill` headings; `#fcStage` stage pill; `photo-badge`; `source-badge` on every source | Plain text counts, `.heading-note`, `.stage-label`, `.photo-label`, plain `.source-badge`; only `.is-basis` keeps a pill |
+| 7 | No layout shift | `#tabStaleBanner` in normal flow; `#netPill` in the topbar flex row | `#netPill` is an absolute overlay in the topbar; the `#tabStaleBanner` overlay was tried and reverted because it covered the quiz Next button and the bottom nav (`e2e/cross-tab-guard.spec.js`), documented as an accepted exception |
+| 8 | Make the full row clickable | `#weakList` static rows; `#reportedIssues` small "Practice this question" button | Weak rows are buttons that start that topic's practice; report rows are buttons that open the question (Withdraw stays a button) |
+| 9 | Study real apps | — | This file; patterns follow Linear/Stripe/Notion conventions: neutral borders, plain-text counts, full-row targets, overlay banners |
+| 10 | Use one skeleton | Compliant by absence | Documented above: no skeletons, synchronous render; one style if ever needed |

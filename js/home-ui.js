@@ -551,15 +551,24 @@
       .filter((x) => x.acc !== null && x.acc < 0.8)
       .sort((a, b) => a.acc - b.acc)
       .slice(0, 4);
-    /* The badge counts what the list under it shows — weak topics — and stays
+    /* The count shows what the list under it shows — weak topics — and stays
        out of the way when there are none. It used to count missed questions,
        so "Weak spots 4" sat above a single row. */
     const weakBadge = $("weakBadge");
     weakBadge.textContent = String(weak.length);
     weakBadge.hidden = weak.length === 0;
-    $("weakList").innerHTML = weak.length
-      ? weak.map((x) => `<li><span>${icon(x.c.icon, 15)} ${x.c.name}</span><b>${Math.round(x.acc * 100)}%</b></li>`).join("")
+    const weakList = $("weakList");
+    weakList.innerHTML = weak.length
+      ? weak.map((x) => `<li><button type="button" class="weak-row" data-topic="${x.id}"><span>${icon(x.c.icon, 15)} ${x.c.name}</span><b>${Math.round(x.acc * 100)}%</b></button></li>`).join("")
       : `<li class="muted">Answer a few questions and your weak topics will appear here.</li>`;
+    weakList.querySelectorAll(".weak-row").forEach((btn) => {
+      on(btn, "click", () => {
+        const id = btn.getAttribute("data-topic");
+        const qs = catQ(id);
+        if (!qs.length) return;
+        startPractice(shuffle(qs).slice(0, 10), (CATEGORIES[id] || {}).name || id, "home");
+      });
+    });
   }
 
   window.RoadReadyHomeUI = {

@@ -60,7 +60,7 @@
 
       const unlock = document.createElement("p");
       unlock.className = "outcome-meta mb-6 study-survey-unlock";
-      unlock.textContent = `Rate all ${total} topics to unlock the baseline exam (${shown} shown now).`;
+      unlock.textContent = `Rate all ${total} topics to start the baseline exam (${shown} shown now).`;
 
       survey.replaceChildren(prompt, progress, unlock);
       missing.slice(0, 3).forEach((cat) => {

@@ -133,7 +133,7 @@
       title.className = "rg-title";
       title.textContent = section.title;
       const count = document.createElement("span");
-      count.className = "badge warn";
+      count.className = "rg-count";
       count.textContent = String(section.problems.length);
       head.append(title, count);
       const why = document.createElement("p");
@@ -256,7 +256,7 @@
    * live question, copies out as a maintainer-ready summary, or is withdrawn.
    * A report whose question id left the bank reads as likely-fixed-upstream. */
   function renderReports() {
-    const { Core, getState, getBank, getQuestion, icon, startPractice, alert } = ctx;
+    const { Core, getState, getBank, getQuestion, startPractice, alert } = ctx;
     const host = $("reviewGroups");
     if (!host) return;
     const old = $("reportedIssues");
@@ -275,16 +275,28 @@
     title.className = "rg-title";
     title.textContent = "Reported question issues";
     const count = document.createElement("span");
-    count.className = "badge warn";
+    count.className = "rg-count";
     count.textContent = String(items.length);
     head.append(title, count);
-    const why = document.createElement("p");
-    why.className = "rg-why";
-    why.textContent = "Problems you filed from the quiz card. They stay on this device and travel with your backup — withdraw any that no longer apply.";
     const listEl = document.createElement("ul");
     listEl.className = "rg-items";
     items.forEach((it) => {
       const li = document.createElement("li");
+      li.className = "rg-report-row";
+      const clickable = !it.stale && it.question;
+      let main;
+      if (clickable) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        on(btn, "click", () => {
+          const q = getQuestion(it.qid);
+          if (q) startPractice([q], "Reported question", "review");
+        });
+        main = btn;
+      } else {
+        main = document.createElement("div");
+      }
+      main.className = "rg-report-main";
       const label = document.createElement("b");
       const kindLabel = (Core.ISSUE_KIND_LABELS || {})[it.kind] || it.kind;
       label.textContent = it.stale ? `${kindLabel} · no longer in the bank` : kindLabel;
@@ -292,20 +304,10 @@
       detail.textContent = (it.question ? it.question.q : `Question ${it.qid}`)
         + (it.note ? ` — “${it.note}”` : "")
         + ` (${Core.localDay(it.at)})`;
-      li.append(label, detail);
+      main.append(label, detail);
+      li.appendChild(main);
       const actions = document.createElement("div");
       actions.className = "rg-actions";
-      if (!it.stale && it.question) {
-        const drill = document.createElement("button");
-        drill.type = "button";
-        drill.className = "btn ghost rg-drill";
-        drill.innerHTML = `${icon("target", 13)} Practice this question`;
-        on(drill, "click", () => {
-          const q = getQuestion(it.qid);
-          if (q) startPractice([q], "Reported question", "review");
-        });
-        actions.appendChild(drill);
-      }
       const withdraw = document.createElement("button");
       withdraw.type = "button";
       withdraw.className = "btn ghost rg-later";
@@ -337,7 +339,7 @@
         navigator.clipboard.writeText(summary).then(done, fallback);
       } else fallback();
     });
-    card.append(head, why, listEl, copyBtn);
+    card.append(head, listEl, copyBtn);
     host.prepend(card);
   }
 

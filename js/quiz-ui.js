@@ -53,7 +53,7 @@
     if (q.scene) {
       const isPhoto = q.form === "photo";
       const label = isPhoto ? "photograph — described scene" : "road layout diagram";
-      const photoHead = isPhoto ? `<div class="photo-badge">${icon("camera", 12)} PHOTO — imagine this view</div>` : "";
+      const photoHead = isPhoto ? `<div class="photo-label">${icon("camera", 12)} PHOTO — imagine this view</div>` : "";
       sceneHost.hidden = false;
       sceneHost.innerHTML = `${photoHead}<pre class="scene${isPhoto ? " photo-scene" : ""}" aria-label="${label}">${escapeHTML(q.scene)}</pre>`;
     } else {

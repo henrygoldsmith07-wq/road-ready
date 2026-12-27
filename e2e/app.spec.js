@@ -378,6 +378,34 @@ test.describe("session delta", () => {
   });
 });
 
+test.describe("weak spots", () => {
+  test("a weak topic row starts practice for that topic", async ({ page }) => {
+    await freshApp(page);
+    await dismissOnboarding(page);
+    await page.evaluate(() => {
+      const raw = JSON.parse(localStorage.getItem("roadready.v1") || "{}");
+      raw.v = 2;
+      raw.qstats = {};
+      const qs = QUESTIONS.filter((q) => q.cat === "signs").slice(0, 4);
+      for (const q of qs) raw.qstats[q.id] = { seen: 2, correct: 0, wrong: 2 };
+      localStorage.setItem("roadready.v1", JSON.stringify(raw));
+    });
+    await page.reload();
+    await dismissOnboarding(page);
+    const row = page.locator("#weakList .weak-row").first();
+    await expect(row).toBeVisible();
+    await row.click();
+    await expect(page.locator("#view-quiz")).toHaveClass(/active/);
+  });
+
+  test("practice setup uses plain copy", async ({ page }) => {
+    await freshApp(page);
+    await dismissOnboarding(page);
+    await page.locator('#bottomNav button[data-nav="practice"]').click();
+    await expect(page.locator("#setupSub")).toHaveText("Pick a topic, or start a mixed set.");
+  });
+});
+
 test.describe("reported issue dates", () => {
   // A report filed at 19:30 in Los Angeles is already the next day in UTC.
   test.use({ timezoneId: "America/Los_Angeles" });

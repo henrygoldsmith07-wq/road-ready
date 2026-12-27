@@ -105,7 +105,7 @@
 
       <div class="card readiness-panel" id="readinessPanel" hidden>
         <div class="rp-head">
-          <h2>Study progress <small class="beta-pill">not a pass prediction</small></h2>
+          <h2>Study progress <small class="heading-note">not a pass prediction</small></h2>
           <b id="rpBand" class="rp-band">–</b>
         </div>
         <p id="rpCalLine" class="state-note mt-6" hidden></p>
@@ -149,7 +149,7 @@
         <div class="topic-grid" id="topicGrid"><!-- rendered by JS --></div>
       </details>
 
-      <h2 class="section-title">Weak spots <span class="badge warn" id="weakBadge">0</span></h2>
+      <h2 class="section-title">Weak spots <span class="weak-count" id="weakBadge">0</span></h2>
       <div class="card weak-card" id="weakCard">
         <ul id="weakList" class="weak-list"></ul>
       </div>
@@ -160,7 +160,7 @@
     <!-- ============ TOPIC / MODE SETUP ============ -->
     <section class="view" id="view-setup">
       <h1 id="setupTitle" class="view-title">Practice</h1>
-      <p class="view-sub" id="setupSub">Choose a topic.</p>
+      <p class="view-sub" id="setupSub"></p>
       <div class="setup-list" id="setupList"><!-- rendered --></div>
     </section>
 
@@ -198,7 +198,7 @@
         </div>
         <div class="report-pane" id="reportPane" hidden>
           <h3>Report a problem with this question</h3>
-          <p class="muted">Saved on this device and included in your backup. Withdraw it any time from Review.</p>
+          <p class="muted">Saved on this device. Withdraw it from Review.</p>
           <label class="report-row">What is wrong?
             <select id="repKind">
               <option value="wrong-answer">The correct answer is wrong</option>
@@ -232,7 +232,7 @@
     <section class="view" id="view-results">
       <div class="card results-card">
         <div class="result-emoji" id="resultEmoji"></div>
-        <h1 id="resultTitle">You passed!</h1>
+        <h1 id="resultTitle">Results</h1>
         <div class="score-big" id="resultScore">100%</div>
         <p class="sub" id="resultSub"></p>
         <div class="debrief" id="debrief" hidden></div>
@@ -252,7 +252,7 @@
       <p class="view-sub" id="fcScope"></p>
       <div class="fc-meta">
         <span class="pill" id="fcCounter">1 / 1</span>
-        <span class="pill stage-pill" id="fcStage" hidden>New</span>
+        <span class="stage-label" id="fcStage" hidden>New</span>
         <span class="pill" id="fcKnownPill"></span>
         <span class="flex-spacer"></span>
         <button class="pill" id="btnFcShuffle"><span data-icon="shuffle" data-size="13"></span>Shuffle</button>
@@ -293,7 +293,7 @@
     <!-- ============ PRACTICAL / DRIVE LOG ============ -->
     <section class="view" id="view-practical">
       <h1 class="view-title">Drive Log</h1>
-      <p class="view-sub">Log supervised practice sessions to track real-world skills alongside your theory progress.</p>
+      <p class="view-sub">Log supervised practice sessions.</p>
 
       <div class="card" id="drivingReadinessCard">
         <div class="dr-head">
@@ -303,7 +303,7 @@
           <span>Theory <b id="drTheory">–</b></span>
           <span>Practical <b id="drPractical">–</b></span>
         </div>
-        <p class="state-note mt-8">Shown separately on purpose. These logs are not a pass prediction or a substitute for supervised instruction.</p>
+        <p class="state-note mt-8">Not a pass prediction or a substitute for supervised instruction.</p>
       </div>
 
       <h2 class="section-title">Next practice skill</h2>
@@ -327,12 +327,12 @@
     <!-- ============ GUIDE: CHEAT SHEETS + ROAD TEST ============ -->
     <section class="view" id="view-guide">
       <h1 class="view-title">Study Guide</h1>
-      <p class="view-sub" id="guideSubtitle">Quick-reference guidance for your selected jurisdiction.</p>
+      <p class="view-sub" id="guideSubtitle"></p>
 
       <div class="card finder-card">
         <label class="finder-label" for="ruleSearch">Find a rule</label>
         <input id="ruleSearch" type="search" autocomplete="off" maxlength="80" placeholder="Try “right on red”, “BAC”, “roundabout”…">
-        <p class="finder-hint">Searches this jurisdiction's questions, explanations and road signs — everything stays on your device.</p>
+        <p class="finder-hint">Searches questions, explanations and road signs on this device.</p>
         <div id="ruleSearchMeta" class="finder-meta" role="status" aria-live="polite" hidden></div>
         <div id="ruleSearchResults"></div>
       </div>
@@ -341,7 +341,7 @@
 
       <div class="card finder-card sources-entry">
         <p class="finder-label">Is this content accurate?</p>
-        <p class="finder-hint">Every question names the source it rests on — an official handbook where one applies, or the reference basis for the composite U.S. bank — and when it was last checked. Open the ledger to see the lot.</p>
+        <p class="finder-hint">Every question names its source and when it was last checked.</p>
         <button class="btn ghost" id="btnSources" type="button">Content &amp; Sources</button>
       </div>
 
@@ -538,7 +538,7 @@
     <!-- ============ CONTENT & SOURCES ============ -->
     <section class="view" id="view-sources">
       <h1 class="view-title">Content &amp; Sources</h1>
-      <p class="view-sub">Where every question comes from, and when it was last checked against the source.</p>
+      <p class="view-sub">Where every question comes from.</p>
       <div id="sourcesBody"><!-- rendered by js/sources-ui.js --></div>
     </section>
 
@@ -636,7 +636,7 @@
       <details class="acc advanced-research">
         <summary>Advanced research &amp; calibration</summary>
         <div class="acc-body">
-      <h2 class="section-title">Official-test predictions <small class="beta-pill">calibration</small></h2>
+      <h2 class="section-title">Official-test predictions <small class="heading-note">calibration</small></h2>
       <div class="card" id="calibrationCard">
         <p id="calibrationNarrative" class="focus-line mb-10"></p>
         <p class="state-note mb-10" id="calibrationDisclaimer"></p>
@@ -648,13 +648,13 @@
         </div>
       </div>
 
-      <h2 class="section-title">Learning evidence <small class="beta-pill">internal</small></h2>
+      <h2 class="section-title">Learning evidence <small class="heading-note">internal</small></h2>
       <div class="card">
-        <p class="state-note mb-10">Does Road Ready actually help? Local measurements only — nothing leaves this device. Small samples report "insufficient evidence" instead of a number.</p>
+        <p class="state-note mb-10">Local measurements only — nothing leaves this device.</p>
         <div id="evidenceReport"></div>
       </div>
 
-      <h2 class="section-title">Learner study <small class="beta-pill">research</small></h2>
+      <h2 class="section-title">Learner study <small class="heading-note">research</small></h2>
       <div class="card" id="studyCard">
         <div id="studyIntro">
           <p class="state-note mb-10">Help prove what works. Fully anonymous (random ID, no account), stored only on this device until you export it. Free-text notes are never included in study data.</p>
@@ -677,7 +677,6 @@
 
       <h2 class="section-title">Settings &amp; data</h2>
       <div class="card settings-launch">
-        <p class="state-note mb-10">Jurisdiction, test date, backup, account sync and reset controls live in their own settings screen.</p>
         <button class="btn ghost" id="btnOpenSettings">Open settings</button>
       </div>
     </section>
@@ -685,7 +684,6 @@
     <!-- ============ SETTINGS ============ -->
     <section class="view" id="view-settings">
       <h1 class="view-title">Settings &amp; Data</h1>
-      <p class="view-sub">Study preferences, jurisdiction, backups and account controls.</p>
       <div class="card settings-card">
         <label class="setting-row">
           <span>Extra practice pass mark</span>

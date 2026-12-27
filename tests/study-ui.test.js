@@ -64,13 +64,13 @@ const unlock = (h) => survey(h).querySelector(".study-survey-unlock").textConten
 const prompt = (h) => survey(h).querySelector("p").textContent;
 
 describe("study-ui confidence survey", () => {
-  it("explains why the baseline exam is locked, with real counts (new learner)", () => {
+  it("explains how to start the baseline exam, with real counts (new learner)", () => {
     const h = harness();
     h.ui.render();
 
     expect(h.doc.getElementById("btnDiagnostic").disabled).toBe(true);
     expect(survey(h).hidden).toBe(false);
-    expect(unlock(h)).toBe(`Rate all ${TOTAL} topics to unlock the baseline exam (3 shown now).`);
+    expect(unlock(h)).toBe(`Rate all ${TOTAL} topics to start the baseline exam (3 shown now).`);
     // Only the first batch is rendered, but the guidance makes that explicit.
     expect(survey(h).querySelectorAll(".pl-skill-row").length).toBe(3);
   });
@@ -100,7 +100,7 @@ describe("study-ui confidence survey", () => {
     h.ui.render();
 
     expect(progress(h)).toBe(`Survey progress: 4 of ${TOTAL} topics rated`);
-    expect(unlock(h)).toBe(`Rate all ${TOTAL} topics to unlock the baseline exam (1 shown now).`);
+    expect(unlock(h)).toBe(`Rate all ${TOTAL} topics to start the baseline exam (1 shown now).`);
     expect(survey(h).querySelectorAll(".pl-skill-row").length).toBe(1);
   });
 
