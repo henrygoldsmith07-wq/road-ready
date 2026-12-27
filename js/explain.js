@@ -27,6 +27,13 @@ const ExplainCore = (typeof module !== "undefined" && module.exports)
   ? require("./core.js")
   : (typeof globalThis !== "undefined" ? globalThis.RoadReadyCore : null);
 
+/** Today's date on the learner's own calendar (YYYY-MM-DD), matching Core.localDay. */
+function localTodayISO() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 /* ---------------- mistake taxonomy ---------------- */
 
 /**
@@ -384,7 +391,7 @@ function instructorSummary(input) {
   const num = (v, fallback) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
   const lines = [];
   const jurisdiction = oneLine(src.jurisdictionLabel) || "driving theory";
-  const date = oneLine(src.dateISO) || new Date().toISOString().slice(0, 10);
+  const date = oneLine(src.dateISO) || localTodayISO();
   lines.push(`Road Ready — progress summary (${jurisdiction}) — ${date}`);
   const answered = Math.max(0, Math.floor(num(src.answered, 0)));
   if (answered <= 0) {
@@ -464,7 +471,7 @@ function weakSpotSheet(input) {
 
   return {
     title: "Road Ready — weak spots sheet",
-    meta: `${oneLine(src.jurisdictionLabel) || "driving theory"} · ${oneLine(src.dateISO) || new Date().toISOString().slice(0, 10)}`,
+    meta: `${oneLine(src.jurisdictionLabel) || "driving theory"} · ${oneLine(src.dateISO) || localTodayISO()}`,
     facts,
     strong: rows(src.strongTopics, 2),
     weak: rows(src.weakTopics, 5),
