@@ -202,3 +202,9 @@ describe("state migration", () => {
     expect(migrated.practical.log[0].notes).toBe('<b>private note</b>');
   });
 });
+
+describe("dead coach state", () => {
+  it("default state carries only the session snapshot", () => {
+    expect(Object.keys(Core.defaultState().coach)).toEqual(["lastSnapshot"]);
+  });
+});

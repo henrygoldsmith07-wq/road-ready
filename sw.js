@@ -21,7 +21,7 @@
 "use strict";
 
 // scripts/update-sw.mjs rewrites the line below — do not edit by hand.
-const VERSION = "v.9fc694d9f540";
+const VERSION = "v.f2acb71c424a";
 const CACHE = `roadready-${VERSION}`;
 const SHELL = [
   "./",
