@@ -1,6 +1,17 @@
 /* Instructor / parent progress summary (Explain.instructorSummary) */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import Explain from "../js/explain.js";
+
+function withTz(tz, fn) {
+  const original = process.env.TZ;
+  process.env.TZ = tz;
+  try {
+    return fn();
+  } finally {
+    if (original === undefined) delete process.env.TZ;
+    else process.env.TZ = original;
+  }
+}
 
 const full = {
   jurisdictionLabel: "Great Britain (DVSA car)",
@@ -67,5 +78,31 @@ describe("instructorSummary", () => {
     const text = Explain.instructorSummary({ answered: "lots", streakDays: -4 });
     expect(text).toContain("No questions answered yet");
     expect(text).toContain("Day streak: 0.");
+  });
+});
+
+describe("instructorSummary default date", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("falls back to the learner's local day, not the UTC day", () => {
+    vi.useFakeTimers();
+    // 2026-01-02T03:30Z is 2026-01-01 19:30 in Los Angeles.
+    vi.setSystemTime(new Date("2026-01-02T03:30:00Z"));
+    withTz("America/Los_Angeles", () => {
+      const text = Explain.instructorSummary({ jurisdictionLabel: "CA" });
+      expect(text).toContain("2026-01-01");
+      expect(text).not.toContain("2026-01-02");
+    });
+  });
+
+  it("uses the local day when the learner is ahead of UTC", () => {
+    vi.useFakeTimers();
+    // 2026-07-01T23:30Z is 2026-07-02 00:30 BST in London.
+    vi.setSystemTime(new Date("2026-07-01T23:30:00Z"));
+    withTz("Europe/London", () => {
+      const text = Explain.instructorSummary({ jurisdictionLabel: "UK" });
+      expect(text).toContain("2026-07-02");
+      expect(text).not.toContain("2026-07-01");
+    });
   });
 });

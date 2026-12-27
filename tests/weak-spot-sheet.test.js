@@ -1,5 +1,5 @@
 /* Printable weak-spots sheet: pure data shaping, bounded and honest. */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import Explain from "../js/explain.js";
 
 const input = {
@@ -47,5 +47,24 @@ describe("weakSpotSheet", () => {
     expect(s.facts.find((f) => f.label === "Recurring misconceptions").value).toBe("0 outstanding");
     expect(s.nextStep).toBe("Go Nowhere");
     expect(s.outstanding.join(" ")).toContain("No mock exam");
+  });
+});
+
+describe("weakSpotSheet default date", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("falls back to the learner's local day, not the UTC day", () => {
+    vi.useFakeTimers();
+    // 2026-01-02T03:30Z is 2026-01-01 19:30 in Los Angeles.
+    vi.setSystemTime(new Date("2026-01-02T03:30:00Z"));
+    const original = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles";
+    try {
+      const s = Explain.weakSpotSheet({ jurisdictionLabel: "CA" });
+      expect(s.meta).toBe("CA · 2026-01-01");
+    } finally {
+      if (original === undefined) delete process.env.TZ;
+      else process.env.TZ = original;
+    }
   });
 });
