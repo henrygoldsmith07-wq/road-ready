@@ -96,7 +96,7 @@
       fcKnown: {},       // signId -> true (legacy; signStudy supersedes, kept in sync)
       signStudy: {},     // signId -> {stage, due, reps, lapses, lastSeen} — spaced sign review
       misconceptions: {},// conceptKey -> {errors, questionIds[], firstSeen, lastSeen, stage, solvedIds[], repairedAt}
-      coach: { lastSnapshot: null, lastPlanType: "" }, // session-over-session delta for the Adaptive Coach
+      coach: { lastSnapshot: null }, // session-over-session delta for the Adaptive Coach
       coachEvents: [],  // learning-evidence log (js/evidence.js): recommendation outcomes, local only
       simGateEvents: [], // pre-sim gate warn/accept/dismiss log, local only (capped, see sanitizeState)
       fcOrder: null,
@@ -327,7 +327,6 @@
           questionsAnswered: num(coach.lastSnapshot.questionsAnswered, 0, 0, 1e9),
         }
       : null;
-    coach.lastPlanType = typeof coach.lastPlanType === "string" ? coach.lastPlanType.slice(0, 32) : "";
     s.coach = coach;
     s.coachEvents = Array.isArray(s.coachEvents)
       ? s.coachEvents.filter((e) => e && typeof e === "object" && !Array.isArray(e)).slice(-200).map((e) => {
@@ -520,7 +519,6 @@
 
   /* ---------------- dates / streak / daily goal ---------------- */
   const DAY_MS = 86400000;
-  const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
   const localDay = (dateLike) => {
     const d = dateLike == null ? new Date() : new Date(dateLike);
     const y = d.getFullYear();
@@ -3096,7 +3094,7 @@ function reviewSched(sched, right, nowMs, quality) {
   /* ---------------- export surface ---------------- */
   const RoadReadyCore = {
     SCHEMA_VERSION, DAILY_GOAL, DAILY_GOAL_MIN, DAILY_GOAL_MAX, EXAM_SECONDS_PER_QUESTION, MAX_EXAM_HISTORY,
-    DAY_MS, isoDay, localDay, localDayBefore, daysBetweenLocalDates, validIsoDate, defaultState, defaultSettings, migrateState, sanitizeState,
+    DAY_MS, localDay, localDayBefore, daysBetweenLocalDates, validIsoDate, defaultState, defaultSettings, migrateState, sanitizeState,
     touchStreak, dailyCount, bumpDaily, studyActivity, mockTrend, studyPlan,
     clampDailyGoal, validReminderTime, sanitizeReminder, reminderDue, streakAtRisk,
     ACHIEVEMENTS, levelFor, xpForAnswer, xpForExam, evaluateAchievements,
