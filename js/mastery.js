@@ -25,6 +25,13 @@ const MasteryCore = (typeof module !== "undefined" && module.exports)
   ? require("./core.js")
   : (typeof globalThis !== "undefined" ? globalThis.RoadReadyCore : null);
 
+/** Local calendar day (YYYY-MM-DD), matching Core.localDay when core is loaded. */
+function masteryLocalDay(ms) {
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 const MASTERY_ENGINE_VERSION = "mastery-v4-robustness";
 
 const MASTERY_STATES = ["unseen", "seen", "learning", "secure", "strong"];
@@ -154,7 +161,7 @@ function conceptEvidence(conceptQuestions, qstats, nowMs) {
       // Same LOCAL calendar as Core.noteRetrieval and the streak/daily counters.
       // Mixing the UTC day of lastSeen into this set could double-count (or, in
       // a negative-offset zone, mis-count) retrieval days and corrupt the gates.
-      if (st.lastSeen) rightDays.add(MasteryCore ? MasteryCore.localDay(st.lastSeen) : new Date(st.lastSeen).toISOString().slice(0, 10));
+      if (st.lastSeen) rightDays.add(MasteryCore && MasteryCore.localDay ? MasteryCore.localDay(st.lastSeen) : masteryLocalDay(st.lastSeen));
       lastRight = Math.max(lastRight, st.lastSeen || 0);
     }
     // spaced retention evidence: a review that came due and then got a right
