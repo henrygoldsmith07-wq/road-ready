@@ -984,6 +984,23 @@ test.describe("accessibility basics", () => {
     await expect(meta).toHaveAttribute("content", "#0a0d12");
   });
 
+  test("a toast is a raised layer: the dark theme lifts it off the page cards", async ({ page }) => {
+    await freshApp(page);
+    await dismissOnboarding(page);
+    await page.locator('#bottomNav button[data-nav="stats"]').click();
+    await page.locator("#btnOpenSettings").click();
+    await page.locator("#selDailyGoal").selectOption("15");
+    const toast = page.locator("#toasts .toast").first();
+    await expect(toast).toBeVisible();
+    const style = await toast.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { bg: cs.backgroundColor, shadow: cs.boxShadow };
+    });
+    // --card2 in the dark theme, one step lighter than the --card page surface.
+    expect(style.bg).toBe("rgb(23, 29, 39)");
+    expect(style.shadow).toContain("inset");
+  });
+
   test("earned and locked achievements say so in text, not only colour", async ({ page }) => {
     await freshApp(page);
     await dismissOnboarding(page);
