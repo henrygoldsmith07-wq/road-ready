@@ -348,7 +348,7 @@
     const { Core, getState, getBank, getQuestion, startPractice, shuffle, alert } = ctx;
     const missed = Core.missedQuestions(getBank(), getState().qstats);
     const qs = missed.map((q) => getQuestion(q.id)).filter(Boolean);
-    if (!qs.length) { (alert || window.alert)("Nothing missed yet — keep practicing!"); return; }
+    if (!qs.length) { (alert || window.alert)("Nothing missed yet — keep practising."); return; }
     startPractice(shuffle(qs).slice(0, 15), "Missed Questions", "review");
   }
 

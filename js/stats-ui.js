@@ -494,7 +494,7 @@
             <span>${escapeHTML(score)}</span>
             <small>${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small></li>`;
         }).join("")
-      : `<li class="muted">No exams yet — take your first mock exam!</li>`;
+      : `<li class="muted">No exams yet — take your first mock exam.</li>`;
 
     $("selPassMark").value = String(state.settings.passMark);
     $("chkFeedback").checked = !!state.settings.feedback;
