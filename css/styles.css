@@ -1,26 +1,30 @@
 /* Road Ready — minimal monochrome UI */
 :root {
   color-scheme: dark;
-  --bg: #0b0b0d;
-  --bg2: #101013;
-  --card: #131318;
-  --card2: #17171d;
-  --text: #f4f4f5;
-  --muted: #9a9aa3;
-  --nav-label: #b6b6be;
-  --line: #26262e;
-  --line-strong: #3f3f49;
-  --accent: #f4f4f5;
-  --accent-ink: #0b0b0d;
+  --bg: #0a0d12;
+  --bg2: #0e1218;
+  --card: #12171f;
+  --card2: #171d27;
+  --text: #e6e7ea;
+  --muted: #9aa2ad;
+  --nav-label: #b6bdc8;
+  --line: #222a35;
+  --line-strong: #3a4452;
+  --accent: #e6e7ea;
+  --accent-ink: #0a0d12;
+  /* Dark-mode rule 8: a thin light edge on the top of every card. */
+  --edge: rgba(255, 255, 255, 0.06);
+  /* Dark-mode rule 7: photos and sign art are dimmed a little on a dark page. */
+  --img-dim: brightness(0.94);
   /* Theme-aware status colours. The old hard-coded green/red failed WCAG 4.5:1
      on some surfaces (green 4.08:1 on light cards; red 3.17:1 on dark cards).
      Dark theme needs a lighter red; light theme needs a darker green (below).
      Dark ratios: --ok 5.49/5.29/5.83:1, --bad 6.69/6.45/7.11:1 on
      --card/--card2/--bg. */
-  --ok: #2ea043;
-  --bad: #f87171;
+  --ok: #3fa55a;
+  --bad: #e58585;
   /* Amber marker for "due" and "late" states; also clears AA on dark cards. */
-  --warn: #fbbf24;
+  --warn: #e2b955;
   --radius: 12px;
   --nav-h: 60px;
 }
@@ -45,6 +49,8 @@ html[data-theme="light"] {
   --ok: #166534;
   --bad: #c1272d;
   --warn: #92400e;
+  --edge: rgba(0, 0, 0, 0.04);
+  --img-dim: brightness(1);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
@@ -118,6 +124,7 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
 .card {
   background: var(--card); border: 1px solid var(--line);
   border-radius: var(--radius); padding: 16px;
+  box-shadow: inset 0 1px 0 var(--edge);
 }
 .muted { color: var(--muted); }
 /* Small layout utilities so the app can ship a CSP without inline styles.
@@ -332,7 +339,7 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
 
 .question-card { padding: 20px; }
 .sign-frame { display: flex; justify-content: center; margin-bottom: 14px; }
-.sign-frame svg { filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.22)); }
+.sign-frame svg { filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.22)) var(--img-dim); }
 .sign-frame.small { display: inline-flex; margin: 0 14px 0 0; align-items: flex-start; flex-shrink: 0; }
 .question-text { font-size: 17.5px; font-weight: 700; line-height: 1.4; margin-bottom: 16px; letter-spacing: -0.01em; }
 .case-card {
@@ -770,13 +777,14 @@ kbd {
   animation: fadeIn 0.3s;
 }
 .ob-card {
+  /* Dark-mode rule 2: the dialog sits one step lighter than the page cards. */
   /* Sized against the track (the padded content box), not the viewport: a vw
      width ignored this layer's 18px padding, so on a 390px phone the card
      overflowed the content box and the fixed layer gained ~14px of sideways
      scroll (measured: clientWidth 375, scrollWidth 389). */
-  width: min(100%, 420px); background: var(--card); border: 1px solid var(--line-strong);
+  width: min(100%, 420px); background: var(--card2); border: 1px solid var(--line-strong);
   border-radius: 18px; padding: 26px 24px 20px; position: relative;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4), inset 0 1px 0 var(--edge);
   animation: obIn 0.45s cubic-bezier(.22, 1, .36, 1);
 }
 @keyframes obIn { from { opacity: 0; transform: translateY(16px) scale(0.98); } to { opacity: 1; transform: none; } }
@@ -1103,3 +1111,11 @@ kbd {
   .wps-next { margin: 4mm 0 2mm; font-weight: 700; }
   .wps-footer { margin: 3mm 0 0; padding-top: 2mm; border-top: 1px solid #999; font-size: 8pt; color: #444; }
 }
+
+/* Dark-mode rule 6: light text reads heavier on a dark surface, so the heaviest
+   headings drop one weight step in the dark theme. */
+html:not([data-theme="light"]) .view-title,
+html:not([data-theme="light"]) .brand-name b,
+html:not([data-theme="light"]) .section-title,
+html:not([data-theme="light"]) .rg-title,
+html:not([data-theme="light"]) .source-card-title { font-weight: 600; }

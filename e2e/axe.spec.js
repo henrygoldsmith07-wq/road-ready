@@ -63,8 +63,8 @@ async function freshApp(page, theme) {
   // WebKit updates the data-theme attribute before it recalculates custom
   // properties, and individual descendants can settle later than <body>. Axe
   // samples computed colours, so wait for every element it audits to agree.
-  const text = theme === "light" ? "rgb(16, 16, 18)" : "rgb(244, 244, 245)";
-  const bg = theme === "light" ? "rgb(250, 250, 250)" : "rgb(11, 11, 13)";
+  const text = theme === "light" ? "rgb(16, 16, 18)" : "rgb(230, 231, 234)";
+  const bg = theme === "light" ? "rgb(250, 250, 250)" : "rgb(10, 13, 18)";
   await expect.poll(() => page.evaluate(() => {
     const color = (selector) => {
       const el = document.querySelector(selector);
