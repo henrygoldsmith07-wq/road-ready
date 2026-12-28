@@ -1801,7 +1801,7 @@ function applyTheme() {
   // background token: a light-mode learner should not keep a dark bar.
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   if (themeMeta) {
-    const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+    const bg = window.getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
     if (bg) themeMeta.setAttribute("content", bg);
   }
 }
