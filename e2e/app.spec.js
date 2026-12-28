@@ -972,6 +972,18 @@ test.describe("accessibility basics", () => {
     await expect(page.locator("#feedback")).toBeVisible();
   });
 
+  test("the browser theme-color follows the active theme", async ({ page }) => {
+    await freshApp(page);
+    await dismissOnboarding(page);
+    const meta = page.locator('meta[name="theme-color"]');
+    await expect(meta).toHaveAttribute("content", "#0a0d12");
+    await page.locator("#btnTheme").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(meta).toHaveAttribute("content", "#fafafa");
+    await page.locator("#btnTheme").click();
+    await expect(meta).toHaveAttribute("content", "#0a0d12");
+  });
+
   test("earned and locked achievements say so in text, not only colour", async ({ page }) => {
     await freshApp(page);
     await dismissOnboarding(page);

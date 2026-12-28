@@ -1797,6 +1797,13 @@ function applyTheme() {
   const label = dark ? "Switch to light mode" : "Switch to dark mode";
   $("btnTheme").setAttribute("aria-label", label);
   $("btnTheme").title = label;
+  // The browser chrome (status bar / title bar) follows the active theme's
+  // background token: a light-mode learner should not keep a dark bar.
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeMeta) {
+    const bg = window.getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+    if (bg) themeMeta.setAttribute("content", bg);
+  }
 }
 
 /* ---------------- ONBOARDING ---------------- */
