@@ -39,3 +39,22 @@ Source: @gkurttech, "How to unslop your UI, part 1 — 10 things that make an in
 | 8 | Make the full row clickable | `#weakList` static rows; `#reportedIssues` small "Practice this question" button | Weak rows are buttons that start that topic's practice; report rows are buttons that open the question (Withdraw stays a button) |
 | 9 | Study real apps | — | This file; patterns follow Linear/Stripe/Notion conventions: neutral borders, plain-text counts, full-row targets, overlay banners |
 | 10 | Use one skeleton | Compliant by absence | Documented above: no skeletons, synchronous render; one style if ever needed |
+
+
+## Dark-mode rules — 9 ways to make dark mode look less generic
+
+Source: Luckforest (@the_luckforest), 28 Dec 2026 — https://x.com/the_luckforest/status/2137458402729009357. Henry: "Follow this" (28 Dec 2026). Road Ready ships a dark default and a light theme; the dark tokens in `css/styles.css` follow these nine rules.
+
+| # | Rule | Before (dark theme) | After |
+|---|---|---|---|
+| 1 | Give your black a tint | `--bg: #0b0b0d` (near-neutral), card `#131318` | blue-tinted slate: `--bg: #0a0d12`, `--bg2: #0e1218`, `--card: #12171f`, `--card2: #171d27`, lines `#222a35` / `#3a4452` |
+| 2 | Make closer things lighter | onboarding dialog used `--card` (same as page cards) | dialog uses `--card2` (one step lighter) |
+| 3 | Dim the sidebar | no sidebar in Road Ready | bottom nav already sits on `--bg` (darker than `--card` content) — compliant |
+| 4 | Soften your colours | `--ok: #2ea043`, `--bad: #f87171`, `--warn: #fbbf24` | `--ok: #3fa55a`, `--bad: #e58585`, `--warn: #e2b955` (softer, still AA on dark cards) |
+| 5 | Turn down the white | `--text: #f4f4f5` (~96% white) | `--text: #e6e7ea` (~90% white); `--accent` follows the same token |
+| 6 | Use thinner text | headings 700–800 | dark theme drops the heaviest headings (`.view-title`, `.brand-name b`, `.section-title`, `.rg-title`, `.source-card-title`) one weight step to 600 |
+| 7 | Dim bright images | sign art rendered at full brightness | `--img-dim: brightness(0.94)` applied to `.sign-frame svg` in the dark theme (light theme `brightness(1)`) |
+| 8 | Add a thin light edge | flat cards | `--edge: rgba(255,255,255,0.06)` inset top line on `.card` and the onboarding dialog |
+| 9 | Let the content add colour | monochrome app, no photos | not applicable |
+
+Contrast after the change is checked by `e2e/axe.spec.js` in both themes (the dark tokens keep the documented AA ratios; softer status colours are lighter, so they gain headroom).
