@@ -993,7 +993,7 @@ test.describe("accessibility basics", () => {
     const toast = page.locator("#toasts .toast").first();
     await expect(toast).toBeVisible();
     const style = await toast.evaluate((el) => {
-      const cs = getComputedStyle(el);
+      const cs = window.getComputedStyle(el);
       return { bg: cs.backgroundColor, shadow: cs.boxShadow };
     });
     // --card2 in the dark theme, one step lighter than the --card page surface.
