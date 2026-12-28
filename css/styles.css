@@ -217,18 +217,12 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
 }
 
 /* ---------- test day plan ---------- */
-.study-plan {
-  margin: 8px 0 6px; padding: 16px; display: grid;
-  grid-template-columns: 1fr auto; align-items: center; gap: 14px;
-}
 .plan-kicker { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .plan-title { margin-top: 4px; font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
-.study-plan p { color: var(--muted); font-size: 12.5px; line-height: 1.5; margin-top: 3px; }
 .plan-meta { color: var(--text); font-size: 11.5px; font-weight: 600; margin-top: 7px; }
 .plan-meta:empty { display: none; }
 .plan-action { white-space: nowrap; padding: 9px 12px; }
 @media (max-width: 480px) {
-  .study-plan { grid-template-columns: 1fr; }
   .plan-action { width: 100%; }
 }
 
@@ -925,7 +919,6 @@ kbd {
 /* practical drive log */
 .dr-head { display: flex; justify-content: space-between; align-items: baseline; }
 .dr-label { font-size: 12px; color: var(--muted); letter-spacing: .04em; }
-.dr-value { font-size: 34px; font-weight: 800; }
 .dr-parts { display: flex; gap: 16px; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 .dr-parts b { color: var(--text); }
 .focus-line { margin: 0; font-size: 13.5px; line-height: 1.5; }
