@@ -1808,6 +1808,16 @@ function applyTheme() {
 
 /* ---------------- ONBOARDING ---------------- */
 let obStep = 0;
+/* Onboarding step 1 (Bevel playbook, 29 Dec 2026): the learner names what is
+   holding them back and the card pays the answer off with the real feature
+   that solves it. Full copy only — never a promise the app cannot keep. */
+const OB_LAST_STEP = 4;
+const OB_BLOCKERS = {
+  mistakes: { icon: "target", title: "Weaknesses", text: "lists every rule you keep missing, with why the right answer is right — the next set is built from that list." },
+  signs: { icon: "layers", title: "Sign flashcards", art: "sign", text: "hand-drawn signs with spaced review, and the pairs you mix up get a side-by-side drill." },
+  timing: { icon: "clock", title: "Official mock exam", text: "the same question count, time limit and pass mark as your real test, so the clock stops surprising you." },
+  start: { icon: "flag", title: "Daily set", text: (s) => `${s.settings.dailyGoal} questions a day, sized to your test date — start there and the rest follows.` },
+};
 function initObStatePack() {
   const sel = $("obStatePack");
   if (!sel || sel.dataset.ready === "1") return;
@@ -1906,8 +1916,15 @@ function showOnboarding() {
   lockAppBehindOnboarding(true);
   on($("obSkip"), "click", finishOnboarding);
   on($("obNext"), "click", () => {
-    if (obStep >= 3) finishOnboarding();
+    if (obStep >= OB_LAST_STEP) finishOnboarding();
     else { obStep++; obRender(); focusObStep(); }
+  });
+  document.querySelectorAll("#obBlockers .ob-blocker").forEach((b) => {
+    on(b, "click", () => {
+      state.onboarding = { blocker: b.dataset.blocker };
+      save();
+      obRender();
+    });
   });
   on($("obThemeDark"), "click", () => { state.settings.theme = "dark"; save(); applyTheme(); obRender(); });
   on($("obThemeLight"), "click", () => { state.settings.theme = "light"; save(); applyTheme(); obRender(); });
@@ -1936,7 +1953,22 @@ function obRender() {
   }
   /** @type {NodeListOf<HTMLElement>} */(steps).forEach(s => s.classList.toggle("on", +s.dataset.step === obStep));
   document.querySelectorAll("#obDots span").forEach((d, i) => d.classList.toggle("on", i === obStep));
-  $("obNext").textContent = obStep >= 3 ? "Start studying" : obStep === 2 ? "Almost done" : "Next";
+  $("obNext").textContent = obStep >= OB_LAST_STEP ? "Start studying" : obStep === OB_LAST_STEP - 1 ? "Almost done" : "Next";
+  const blocker = (state.onboarding && state.onboarding.blocker) || "";
+  document.querySelectorAll("#obBlockers .ob-blocker").forEach((b) => {
+    b.setAttribute("aria-pressed", String(b.dataset.blocker === blocker));
+  });
+  const payoff = $("obPayoff");
+  if (payoff) {
+    const def = OB_BLOCKERS[blocker];
+    payoff.hidden = !def;
+    if (def) {
+      const art = $("obPayoffArt");
+      if (art) art.innerHTML = def.art === "sign" ? signArt(fcIds()[0], 56) : icon(def.icon, 28);
+      const text = $("obPayoffText");
+      if (text) text.innerHTML = `<b>${def.title}</b> ${typeof def.text === "function" ? def.text(state) : def.text}`;
+    }
+  }
   document.querySelectorAll("#obThemeDark, #obThemeLight").forEach(b => {
     const selected = (b.id === "obThemeDark") === (state.settings.theme === "dark");
     b.classList.toggle("sel", selected);

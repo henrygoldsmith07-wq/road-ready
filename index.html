@@ -836,13 +836,26 @@
         </div>
       </div>
       <div class="ob-step" data-step="1">
+        <h1>What's holding you back?</h1>
+        <div class="ob-blockers" id="obBlockers">
+          <button class="ob-blocker" data-blocker="mistakes" aria-pressed="false"><b>I keep missing the same ones</b><small>Weaknesses</small></button>
+          <button class="ob-blocker" data-blocker="signs" aria-pressed="false"><b>I don't know the road signs</b><small>Sign flashcards</small></button>
+          <button class="ob-blocker" data-blocker="timing" aria-pressed="false"><b>I run out of time in the exam</b><small>Official mock exam</small></button>
+          <button class="ob-blocker" data-blocker="start" aria-pressed="false"><b>I don't know where to start</b><small>Daily set</small></button>
+        </div>
+        <div class="ob-payoff" id="obPayoff" hidden>
+          <div class="ob-payoff-art" id="obPayoffArt"></div>
+          <p id="obPayoffText"></p>
+        </div>
+      </div>
+      <div class="ob-step" data-step="2">
         <h1>How you'll study</h1>
         <div class="ob-row"><span class="ob-row-ico" data-icon="book" data-size="20"></span><div><b>Daily set</b><small>Sized to your test date — what to study each day, not the whole bank at once</small></div></div>
         <div class="ob-row"><span class="ob-row-ico" data-icon="clipboard" data-size="20"></span><div><b>Official mock exam</b><small>Matches the published question count, time limit and pass mark for your selected test</small></div></div>
         <div class="ob-row"><span class="ob-row-ico" data-icon="layers" data-size="20"></span><div><b>Flashcards &amp; study guide</b><small>Sign cards for the signs your test actually uses, plus the study guide for your test's rules</small></div></div>
         <div class="ob-row"><span class="ob-row-ico" data-icon="eye" data-size="20"></span><div><b>Hazard perception</b><small id="obHazardDesc">Bonus training beyond the written exam — early spotting saves lives</small></div></div>
       </div>
-      <div class="ob-step" data-step="2">
+      <div class="ob-step" data-step="3">
         <h1>Make it yours</h1>
         <p class="ob-lead">You can change these anytime.</p>
         <div class="ob-choice">
@@ -864,14 +877,14 @@
           </div>
         </div>
       </div>
-      <div class="ob-step" data-step="3">
+      <div class="ob-step" data-step="4">
         <span class="ob-ico" data-icon="gauge" data-size="40"></span>
         <h1>Little and often wins</h1>
         <p>Your <b>daily set is sized to your test date</b>. Scores stay labeled <b>uncalibrated</b> until real results exist — passing <b>official mock exams consistently</b> is the strongest sign you're on track.</p>
       </div>
     </div>
     <div class="ob-foot">
-      <div class="ob-dots" id="obDots"><span class="on"></span><span></span><span></span><span></span></div>
+      <div class="ob-dots" id="obDots"><span class="on"></span><span></span><span></span><span></span><span></span></div>
       <button class="btn primary" id="obNext">Start</button>
     </div>
   </div>
