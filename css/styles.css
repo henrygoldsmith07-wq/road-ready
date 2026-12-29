@@ -697,7 +697,8 @@ kbd {
 .toast {
   display: flex; align-items: center; gap: 11px;
   background: var(--card); border: 1px solid var(--line-strong);
-  border-radius: 12px; padding: 11px 15px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  border-radius: 12px; padding: 11px 15px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25), inset 0 1px 0 var(--edge);
   animation: toastIn 0.35s cubic-bezier(.22, 1, .36, 1);
 }
 .toast.out { animation: toastOut 0.45s forwards; }
@@ -1119,3 +1120,5 @@ html:not([data-theme="light"]) .brand-name b,
 html:not([data-theme="light"]) .section-title,
 html:not([data-theme="light"]) .rg-title,
 html:not([data-theme="light"]) .source-card-title { font-weight: 600; }
+/* Dark-mode rule 2: a toast floats above the page, one step lighter than the cards. */
+html:not([data-theme="light"]) .toast { background: var(--card2); }

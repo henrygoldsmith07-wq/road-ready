@@ -48,13 +48,13 @@ Source: Luckforest (@the_luckforest), 28 Dec 2026 — https://x.com/the_luckfore
 | # | Rule | Before (dark theme) | After |
 |---|---|---|---|
 | 1 | Give your black a tint | `--bg: #0b0b0d` (near-neutral), card `#131318` | blue-tinted slate: `--bg: #0a0d12`, `--bg2: #0e1218`, `--card: #12171f`, `--card2: #171d27`, lines `#222a35` / `#3a4452` |
-| 2 | Make closer things lighter | onboarding dialog used `--card` (same as page cards) | dialog uses `--card2` (one step lighter) |
+| 2 | Make closer things lighter | onboarding dialog and toasts used `--card` (same as page cards) | dialog and toasts use `--card2` (one step lighter) |
 | 3 | Dim the sidebar | no sidebar in Road Ready | bottom nav already sits on `--bg` (darker than `--card` content) — compliant |
 | 4 | Soften your colours | `--ok: #2ea043`, `--bad: #f87171`, `--warn: #fbbf24` | `--ok: #3fa55a`, `--bad: #e58585`, `--warn: #e2b955` (softer, still AA on dark cards) |
 | 5 | Turn down the white | `--text: #f4f4f5` (~96% white) | `--text: #e6e7ea` (~90% white); `--accent` follows the same token |
 | 6 | Use thinner text | headings 700–800 | dark theme drops the heaviest headings (`.view-title`, `.brand-name b`, `.section-title`, `.rg-title`, `.source-card-title`) one weight step to 600 |
 | 7 | Dim bright images | sign art rendered at full brightness | `--img-dim: brightness(0.94)` applied to `.sign-frame svg` in the dark theme (light theme `brightness(1)`) |
-| 8 | Add a thin light edge | flat cards | `--edge: rgba(255,255,255,0.06)` inset top line on `.card` and the onboarding dialog |
+| 8 | Add a thin light edge | flat cards | `--edge: rgba(255,255,255,0.06)` inset top line on `.card`, the onboarding dialog and toasts |
 | 9 | Let the content add colour | monochrome app, no photos | not applicable |
 
 Contrast after the change is checked by `e2e/axe.spec.js` in both themes (the dark tokens keep the documented AA ratios; softer status colours are lighter, so they gain headroom).
