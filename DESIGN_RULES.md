@@ -41,6 +41,20 @@ Source: @gkurttech, "How to unslop your UI, part 1 — 10 things that make an in
 | 10 | Use one skeleton | Compliant by absence | Documented above: no skeletons, synchronous render; one style if ever needed |
 
 
+## Design pass (29 Dec 2026) — the design bar and unslop part 5
+
+Sources: Henry, 29 Dec 2026 — "Build beautiful UI like this in all apps" (reference pack: docs/ui-references.md on the Captain's drive) and @gkurttech's "unslop your UI, part 5" (https://x.com/gkurttech/status/2137800281685471526).
+
+| Bar / rule | Before | After |
+|---|---|---|
+| One accent colour per screen | monochrome: primary CTA and goal bar were white text tokens | `--brand: #f0b429` (hazard-lamp amber) + `--brand-ink: #17130a`; applied to `.btn.primary` and `.dg-bar-fill` only |
+| Big numerals | stat numerals 20px, hazard verdict 34px | 28px / 44px, weight 800, tabular numerals |
+| Real materials, soft shadows | cards had only a 1px inset top edge | `--shadow-card` — two-layer soft shadow per theme (dark `0 1px 2px / 0 10px 24px`, light softer) on `.card` |
+| One strong visual anchor | Today's plan, study progress, hazard, goal and topics all weigh the same | amber primary CTA and 28px stat numerals now carry the eye; the home screen still holds five cards (follow-up round) |
+| One idea per screen | home carries plan + study progress + goal + topics | follow-up: the study-progress panel only renders when calibrated |
+| No separator characters (part 5.4) | `Level 5 · 820 XP`, `Study progress · band` and other `·` separators | pending — copy is pinned by unit tests, follow-up |
+| Change the default font (part 5.9) | system font stack | pending: self-hosted face would break the offline-first, zero-network budget; the numeral and spacing work carries the type |
+
 ## Dark-mode rules — 9 ways to make dark mode look less generic
 
 Source: Luckforest (@the_luckforest), 28 Dec 2026 — https://x.com/the_luckforest/status/2137458402729009357. Henry: "Follow this" (28 Dec 2026). Road Ready ships a dark default and a light theme; the dark tokens in `css/styles.css` follow these nine rules.
