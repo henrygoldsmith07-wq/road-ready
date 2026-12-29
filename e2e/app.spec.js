@@ -79,13 +79,15 @@ test.describe("onboarding", () => {
     await expect(page.locator("#onboarding")).toBeVisible();
     await page.locator("#obStatePack").selectOption("UK");
     await page.locator("#obNext").click();
-    await expect(page.locator('.ob-step[data-step="1"]')).toHaveClass(/on/);
+    await page.locator("#obNext").click();
+    await expect(page.locator('.ob-step[data-step="2"]')).toHaveClass(/on/);
     await expect(page.locator("#obHazardDesc")).toContainText(/scored section.*14 clips.*44\/75/);
     // Default U.S. pack: honestly bonus training.
     await freshApp(page);
     await expect(page.locator("#onboarding")).toBeVisible();
     await page.locator("#obNext").click();
-    await expect(page.locator('.ob-step[data-step="1"]')).toHaveClass(/on/);
+    await page.locator("#obNext").click();
+    await expect(page.locator('.ob-step[data-step="2"]')).toHaveClass(/on/);
     await expect(page.locator("#obHazardDesc")).toContainText(/Bonus training beyond the written exam/);
     expect(errors).toEqual([]);
   });
@@ -97,14 +99,33 @@ test.describe("onboarding", () => {
     // The card sizes against the padded content box, not the viewport, so the
     // fixed layer never gains a horizontal scrollbar. Regression: a vw width
     // ignored the layer's 18px padding and left ~14px of scrollable overflow.
-    for (let step = 0; step < 4; step++) {
+    for (let step = 0; step < 5; step++) {
       const m = await page.evaluate(() => {
         const ob = document.getElementById("onboarding");
         return { client: ob.clientWidth, scroll: ob.scrollWidth };
       });
       expect(m.scroll).toBeLessThanOrEqual(m.client);
-      if (step < 3) await page.click("#obNext");
+      if (step < 4) await page.click("#obNext");
     }
+  });
+
+  test("the blocker question pays off with the matching feature", async ({ page }) => {
+    await freshApp(page);
+    await expect(page.locator("#onboarding")).toBeVisible();
+    await page.locator("#obNext").click();
+    await expect(page.locator('.ob-step[data-step="1"]')).toHaveClass(/on/);
+    await expect(page.locator("#obPayoff")).toBeHidden();
+    await page.locator('#obBlockers .ob-blocker[data-blocker="signs"]').click();
+    await expect(page.locator('#obBlockers .ob-blocker[data-blocker="signs"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#obPayoff")).toBeVisible();
+    await expect(page.locator("#obPayoffText")).toContainText("Sign flashcards");
+    await expect(page.locator("#obPayoffArt svg")).toHaveCount(1);
+    await page.locator('#obBlockers .ob-blocker[data-blocker="mistakes"]').click();
+    await expect(page.locator("#obPayoffText")).toContainText("Weaknesses");
+    // The choice is remembered so the home plan can lead with it.
+    await page.locator("#obSkip").click();
+    const blocker = await page.evaluate(() => JSON.parse(localStorage.getItem("roadready.v1")).onboarding.blocker);
+    expect(blocker).toBe("mistakes");
   });
 });
 

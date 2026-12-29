@@ -110,6 +110,7 @@
       predictions: [],  // immutable pre-test snapshots, primary calibration dataset
       practical: { log: [] }, // driving-log sessions: {date, minutes, conditions[], roadTypes[], skills{skillId:rating}, notes}
       study: { enrolledAt: undefined, participantId: "", confidence: [], retentionLog: [] },
+      onboarding: { blocker: "" },
       rtSamples: [],     // recent answer response times (ms), newest last
       settings: defaultSettings(),
     };
@@ -419,6 +420,7 @@
           right: bool(o.right),
         })).slice(-MAX_RETENTION_LOG) : [];
     s.study = study;
+    s.onboarding = { blocker: strEnum(plainObject(s.onboarding).blocker, ["mistakes", "signs", "timing", "start"], "") };
     s.outcomes = Array.isArray(s.outcomes)
       ? s.outcomes.filter((o) => o && typeof o === "object" && !Array.isArray(o)).map((o) => ({
           date: num(o.date, Date.now(), 0, 8.64e15),
