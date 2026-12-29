@@ -64,7 +64,10 @@ body {
   transition: background 0.25s, color 0.25s;
 }
 button { font-family: inherit; cursor: pointer; color: inherit; }
-#app { max-width: 720px; margin: 0 auto; padding: 0 16px calc(var(--nav-h) + 24px); }
+#app {
+  max-width: 720px; margin: 0 auto;
+  padding: 0 calc(16px + env(safe-area-inset-right, 0px)) calc(var(--nav-h) + 24px) calc(16px + env(safe-area-inset-left, 0px));
+}
 
 .ic { display: inline-block; vertical-align: -3px; flex-shrink: 0; }
 /* Text that only assistive technology should hear (state that is otherwise
@@ -77,7 +80,9 @@ button { font-family: inherit; cursor: pointer; color: inherit; }
 /* ---------- top bar ---------- */
 .topbar {
   display: flex; align-items: center; gap: 12px;
-  padding: 14px 0; position: sticky; top: 0; z-index: 20;
+  /* iOS home-screen apps draw under the status bar, so pad the sticky topbar
+     by the safe-area inset (0 in a normal browser tab). */
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 0 14px; position: sticky; top: 0; z-index: 20;
   background: color-mix(in srgb, var(--bg) 90%, transparent);
   backdrop-filter: blur(10px);
 }
@@ -690,7 +695,7 @@ kbd {
 
 /* ---------- toasts ---------- */
 #toasts {
-  position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+  position: fixed; top: calc(14px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%);
   z-index: 80; display: flex; flex-direction: column; gap: 8px; width: min(92vw, 380px);
   pointer-events: none;
 }
@@ -767,7 +772,8 @@ kbd {
   position: fixed; inset: 0; z-index: 90;
   background: color-mix(in srgb, var(--bg) 72%, transparent);
   backdrop-filter: blur(14px);
-  display: grid; place-items: center; padding: 18px;
+  display: grid; place-items: center;
+  padding: calc(18px + env(safe-area-inset-top, 0px)) 18px calc(18px + env(safe-area-inset-bottom, 0px));
   /* A tall step on a short/landscape viewport must be scrollable — the card
      is fixed, so body scrolling would never reach Skip or Next. */
   overflow-y: auto; align-content: safe center;
@@ -833,6 +839,7 @@ kbd {
    that. A fixed bar always sits over content, so translucency buys nothing. */
 .bottom-nav {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   display: flex; justify-content: space-around;
   background: var(--bg);
   border-top: 1px solid var(--line);
@@ -859,7 +866,10 @@ kbd {
   background: var(--text); color: var(--bg);
   padding: 10px 16px; border-radius: 0 0 10px 0; font-weight: 700; font-size: 13px;
 }
-.skip-link:focus { left: 0; }
+.skip-link:focus {
+  left: env(safe-area-inset-left, 0px);
+  top: env(safe-area-inset-top, 0px);
+}
 
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 4px; }
 .choice:focus-visible { outline-offset: -2px; }
