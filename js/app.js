@@ -1919,7 +1919,7 @@ function showOnboarding() {
     if (obStep >= OB_LAST_STEP) finishOnboarding();
     else { obStep++; obRender(); focusObStep(); }
   });
-  document.querySelectorAll("#obBlockers .ob-blocker").forEach((b) => {
+  /** @type {NodeListOf<HTMLElement>} */(document.querySelectorAll("#obBlockers .ob-blocker")).forEach((b) => {
     on(b, "click", () => {
       state.onboarding = { blocker: b.dataset.blocker };
       save();
@@ -1955,7 +1955,7 @@ function obRender() {
   document.querySelectorAll("#obDots span").forEach((d, i) => d.classList.toggle("on", i === obStep));
   $("obNext").textContent = obStep >= OB_LAST_STEP ? "Start studying" : obStep === OB_LAST_STEP - 1 ? "Almost done" : "Next";
   const blocker = (state.onboarding && state.onboarding.blocker) || "";
-  document.querySelectorAll("#obBlockers .ob-blocker").forEach((b) => {
+  /** @type {NodeListOf<HTMLElement>} */(document.querySelectorAll("#obBlockers .ob-blocker")).forEach((b) => {
     b.setAttribute("aria-pressed", String(b.dataset.blocker === blocker));
   });
   const payoff = $("obPayoff");
