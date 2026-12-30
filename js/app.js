@@ -1811,7 +1811,7 @@ let obStep = 0;
 /* Onboarding step 1 (Bevel playbook, 29 Dec 2026): the learner names what is
    holding them back and the card pays the answer off with the real feature
    that solves it. Full copy only — never a promise the app cannot keep. */
-const OB_LAST_STEP = 4;
+const OB_LAST_STEP = 5;
 const OB_BLOCKERS = {
   mistakes: { icon: "target", title: "Weaknesses", text: "lists every rule you keep missing, with why the right answer is right — the next set is built from that list." },
   signs: { icon: "layers", title: "Sign flashcards", art: "sign", text: "hand-drawn signs with spaced review, and the pairs you mix up get a side-by-side drill." },
@@ -1930,6 +1930,24 @@ function showOnboarding() {
   on($("obThemeLight"), "click", () => { state.settings.theme = "light"; save(); applyTheme(); obRender(); });
   on($("obTtsOn"), "click", () => { state.settings.tts = true; save(); applyTTS(); obRender(); });
   on($("obTtsOff"), "click", () => { state.settings.tts = false; save(); applyTTS(); obRender(); });
+  on($("obReminderOn"), "click", async () => {
+    state.settings.reminder.enabled = true;
+    save();
+    if ("Notification" in window && Notification.permission === "default") {
+      try { await Notification.requestPermission(); } catch { /* the in-app nudge still works */ }
+    }
+    if (typeof scheduleReminder === "function") scheduleReminder();
+    obRender();
+  });
+  on($("obReminderOff"), "click", () => {
+    state.settings.reminder.enabled = false;
+    save();
+    if (typeof scheduleReminder === "function") scheduleReminder();
+    obRender();
+  });
+  on($("obReminderTime"), "change", (e) => {
+    if (Core.validReminderTime(e.target.value)) { state.settings.reminder.time = e.target.value; save(); }
+  });
 }
 function obRender() {
   const steps = document.querySelectorAll(".ob-step");
@@ -1971,6 +1989,13 @@ function obRender() {
   }
   document.querySelectorAll("#obThemeDark, #obThemeLight").forEach(b => {
     const selected = (b.id === "obThemeDark") === (state.settings.theme === "dark");
+    b.classList.toggle("sel", selected);
+    b.setAttribute("aria-pressed", String(selected));
+  });
+  const obRemTime = $("obReminderTime");
+  if (obRemTime) obRemTime.value = Core.sanitizeReminder(state.settings.reminder).time;
+  document.querySelectorAll("#obReminderOn, #obReminderOff").forEach(b => {
+    const selected = (b.id === "obReminderOn") === !!state.settings.reminder.enabled;
     b.classList.toggle("sel", selected);
     b.setAttribute("aria-pressed", String(selected));
   });

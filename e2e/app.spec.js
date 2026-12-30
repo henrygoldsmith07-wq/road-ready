@@ -99,13 +99,13 @@ test.describe("onboarding", () => {
     // The card sizes against the padded content box, not the viewport, so the
     // fixed layer never gains a horizontal scrollbar. Regression: a vw width
     // ignored the layer's 18px padding and left ~14px of scrollable overflow.
-    for (let step = 0; step < 5; step++) {
+    for (let step = 0; step < 6; step++) {
       const m = await page.evaluate(() => {
         const ob = document.getElementById("onboarding");
         return { client: ob.clientWidth, scroll: ob.scrollWidth };
       });
       expect(m.scroll).toBeLessThanOrEqual(m.client);
-      if (step < 4) await page.click("#obNext");
+      if (step < 5) await page.click("#obNext");
     }
   });
 
@@ -126,6 +126,22 @@ test.describe("onboarding", () => {
     await page.locator("#obSkip").click();
     const blocker = await page.evaluate(() => JSON.parse(localStorage.getItem("roadready.v1")).onboarding.blocker);
     expect(blocker).toBe("mistakes");
+  });
+
+  test("the reminder ask comes late in onboarding and stores the choice", async ({ page }) => {
+    await freshApp(page);
+    await expect(page.locator("#onboarding")).toBeVisible();
+    for (let i = 0; i < 4; i++) await page.locator("#obNext").click();
+    await expect(page.locator('.ob-step[data-step="4"]')).toHaveClass(/on/);
+    await page.locator("#obReminderOn").click();
+    await expect(page.locator("#obReminderOn")).toHaveAttribute("aria-pressed", "true");
+    await page.locator("#obReminderTime").fill("19:30");
+    await page.locator("#obNext").click();
+    await page.locator("#obNext").click();
+    await expect(page.locator("#onboarding")).toBeHidden();
+    const rem = await page.evaluate(() => JSON.parse(localStorage.getItem("roadready.v1")).settings.reminder);
+    expect(rem.enabled).toBe(true);
+    expect(rem.time).toBe("19:30");
   });
 });
 
