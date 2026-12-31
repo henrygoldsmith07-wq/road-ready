@@ -11,6 +11,7 @@
     "serve": "node serve.js",
     "test": "npm run test:unit && npm run validate && npm run hygiene && npm run stats:check",
     "stats:check": "node scripts/product-stats.mjs --check",
+    "miss:check": "node scripts/miss-classes.mjs",
     "stats:update": "node scripts/product-stats.mjs --write",
     "test:unit": "vitest run",
     "test:postgres": "node scripts/test-postgres.mjs",
@@ -31,7 +32,7 @@
     "sw:version": "node scripts/update-sw.mjs",
     "audit": "npm audit --omit=dev --audit-level=high",
     "hygiene": "node scripts/check-hygiene.mjs",
-    "verify": "npm run lint && npm run typecheck && npm run sw:version -- --check && npm test && npm run content:coverage:check && npm run check:concepts && npm run check:coach-copy && npm run check:privacy && npm run check:product"
+    "verify": "npm run lint && npm run typecheck && npm run sw:version -- --check && npm test && npm run content:coverage:check && npm run check:concepts && npm run check:coach-copy && npm run check:privacy && npm run check:product && npm run miss:check"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
