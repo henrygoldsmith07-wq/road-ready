@@ -440,6 +440,16 @@
       if (whyEl) {
         whyEl.hidden = false;
         whyEl.textContent = "One question from a different topic each, so your next plan can target your gaps instead of the whole bank.";
+        // Round 22 (Bevel playbook item 1): the blocker named during onboarding
+        // routes the first plan - the answer changes the next screen, not a label.
+        const blocker = (state.onboarding && state.onboarding.blocker) || "";
+        const BLOCKER_ROUTE = {
+          mistakes: "Next plan leads with Weaknesses, the rules you keep missing.",
+          signs: "Next plan leads with sign flashcards.",
+          timing: "Next plan leads with a timed mock exam.",
+          start: "Next plan becomes a daily set.",
+        };
+        if (BLOCKER_ROUTE[blocker]) whyEl.textContent += " " + BLOCKER_ROUTE[blocker];
       }
       const goalEl = $("planGoal");
       if (goalEl) { goalEl.hidden = false; goalEl.textContent = "Goal: finish all 8. Your first personal plan follows."; }
