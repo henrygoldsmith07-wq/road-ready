@@ -9,6 +9,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
  *   1. Hard-coded colours outside the theme token blocks.
  *   2. Contrast: the token pairings the UI renders must clear AA 4.5:1 in both themes.
  *   3. Views rendered in index.html that no showView() call ever mounts.
+ *   4. Files or icons the shell or manifest name that do not exist (no dead artefacts).
  * Run: node scripts/miss-classes.mjs
  */
 const css = fs.readFileSync(path.join(ROOT, "css", "styles.css"), "utf8");
@@ -64,8 +65,21 @@ for (const f of fs.readdirSync(path.join(ROOT, "js"))) if (f.endsWith(".js")) js
 for (const v of viewIds) {
   if (!jsAll.includes(String.fromCharCode(34) + v + String.fromCharCode(34))) problems.push("view-" + v + " exists in index.html but no showView call mounts it");
 }
+// 4. Artefacts named in the shell or manifest that do not exist on disk.
+for (const m of html.matchAll(/(?:src|href)="([^"#:]+)"/g)) {
+  const ref = m[1].replace(/^\.\//, "");
+  if (!ref || ref.startsWith("http") || ref.startsWith("data:")) continue;
+  if (!fs.existsSync(path.join(ROOT, ref))) problems.push("index.html names " + ref + " which is not in the repo");
+}
+try {
+  const mf = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.webmanifest"), "utf8"));
+  for (const icon of mf.icons || []) {
+    const src = String(icon.src).replace(/^\.\//, "");
+    if (!fs.existsSync(path.join(ROOT, src))) problems.push("manifest names icon " + src + " which is not in the repo");
+  }
+} catch (e) { problems.push("manifest.webmanifest could not be parsed: " + e.message); }
 if (problems.length) {
   console.error("miss-classes: FAIL" + String.fromCharCode(10) + problems.map((p) => " - " + p).join(String.fromCharCode(10)));
   process.exit(1);
 }
-console.log("miss-classes: OK - no hard-coded colours outside the tokens, " + PAIRS.length + " contrast pairs clear AA in both themes, " + viewIds.length + " views all mounted");
+console.log("miss-classes: OK - no hard-coded colours outside the tokens, " + PAIRS.length + " contrast pairs clear AA in both themes, " + viewIds.length + " views all mounted, every named file exists");
