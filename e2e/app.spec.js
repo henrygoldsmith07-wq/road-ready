@@ -146,6 +146,19 @@ test.describe("onboarding", () => {
 });
 
 test.describe("quick-start baseline", () => {
+  test("the blocker named in onboarding shapes the starter plan", async ({ page }) => {
+    await freshApp(page);
+    await dismissOnboarding(page);
+    await page.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem("roadready.v1"));
+      s.onboarding = { blocker: "signs" };
+      localStorage.setItem("roadready.v1", JSON.stringify(s));
+    });
+    await page.reload();
+    await expect(page.locator("#planTitle")).toContainText("starting level");
+    await expect(page.locator("#planWhy")).toContainText("sign flashcards");
+  });
+
   test("fresh learners get a starting check that seeds the plan", async ({ page }) => {
     await freshApp(page);
     await dismissOnboarding(page);
