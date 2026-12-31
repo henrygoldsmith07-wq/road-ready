@@ -8,6 +8,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
  * pass/fail" instead of re-deciding these by hand.
  *   1. Hard-coded colours outside the theme token blocks.
  *   2. Contrast: the token pairings the UI renders must clear AA 4.5:1 in both themes.
+ *   3. Views rendered in index.html that no showView() call ever mounts.
  * Run: node scripts/miss-classes.mjs
  */
 const css = fs.readFileSync(path.join(ROOT, "css", "styles.css"), "utf8");
@@ -55,8 +56,16 @@ for (const [name, t] of Object.entries(themes)) {
   }
 }
 
+// 3. Views rendered but never mounted: every view section needs a showView() call.
+const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+const viewIds = [...html.matchAll(/<section class="view" id="view-([a-z]+)"/g)].map((m) => m[1]);
+let jsAll = "";
+for (const f of fs.readdirSync(path.join(ROOT, "js"))) if (f.endsWith(".js")) jsAll += fs.readFileSync(path.join(ROOT, "js", f), "utf8");
+for (const v of viewIds) {
+  if (!jsAll.includes(String.fromCharCode(34) + v + String.fromCharCode(34))) problems.push("view-" + v + " exists in index.html but no showView call mounts it");
+}
 if (problems.length) {
   console.error("miss-classes: FAIL" + String.fromCharCode(10) + problems.map((p) => " - " + p).join(String.fromCharCode(10)));
   process.exit(1);
 }
-console.log("miss-classes: OK - no hard-coded colours outside the tokens, " + PAIRS.length + " contrast pairs clear AA in both themes");
+console.log("miss-classes: OK - no hard-coded colours outside the tokens, " + PAIRS.length + " contrast pairs clear AA in both themes, " + viewIds.length + " views all mounted");
